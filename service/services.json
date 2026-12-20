@@ -1,0 +1,9 @@
+{
+  "id": "com.garmirfandel.tailscale.service",
+  "description": "Tailscale control service",
+  "services": [
+    {
+      "name": "com.garmirfandel.tailscale.service"
+    }
+  ]
+}

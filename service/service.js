@@ -1,0 +1,170 @@
+/*
+ * Luna service for Tailscale Manager.
+ *
+ * Talks to tailscaled through its LocalAPI (HTTP over the unix socket),
+ * the same API used by the official GUI clients. Reading the status works
+ * as any user; changing settings requires root, which Homebrew Channel's
+ * elevate-service grants to this service.
+ *
+ * Runs on the TV's Node.js (v8 on webOS 6): keep the syntax ES2017-safe
+ * (no optional chaining, no object spread, no Array.prototype.flat).
+ */
+'use strict';
+
+var Service = require('webos-service');
+var http = require('http');
+var fs = require('fs');
+var pkg = require('./package.json');
+
+var service = new Service(pkg.name);
+
+var SOCKET_PATH = '/var/run/tailscale/tailscaled.sock';
+var LOCALAPI_TIMEOUT_MS = 10000;
+
+// --- LocalAPI client ---
+
+function localApi(method, path, body) {
+  return new Promise(function (resolve, reject) {
+    var payload = body === undefined ? null : JSON.stringify(body);
+    var headers = {
+      Host: 'local-tailscaled.sock',
+      'Sec-Tailscale': 'localapi'
+    };
+    if (payload !== null) {
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(payload);
+    }
+
+    var req = http.request({
+      socketPath: SOCKET_PATH,
+      method: method,
+      path: '/localapi/v0/' + path,
+      headers: headers
+    }, function (res) {
+      var chunks = [];
+      res.on('data', function (c) { chunks.push(c); });
+      res.on('end', function () {
+        var text = Buffer.concat(chunks).toString('utf8');
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          reject(new Error('tailscaled ' + res.statusCode + ': ' + text.trim()));
+          return;
+        }
+        if (!text) { resolve(null); return; }
+        try { resolve(JSON.parse(text)); } catch (e) { resolve(text); }
+      });
+    });
+    req.setTimeout(LOCALAPI_TIMEOUT_MS, function () {
+      req.abort();
+      reject(new Error('tailscaled did not answer in time'));
+    });
+    req.on('error', function (err) {
+      if (err.code === 'ENOENT' || err.code === 'ECONNREFUSED') {
+        reject(new Error('tailscaled is not running'));
+      } else {
+        reject(err);
+      }
+    });
+    if (payload !== null) req.write(payload);
+    req.end();
+  });
+}
+
+// --- Helpers ---
+
+var ZERO_TIME = '0001-01-01T00:00:00Z';
+
+function trimDot(name) {
+  return name ? name.replace(/\.$/, '') : '';
+}
+
+function summarizeNode(n) {
+  if (!n) return null;
+  return {
+    id: n.ID || n.PublicKey,
+    hostName: n.HostName || '',
+    dnsName: trimDot(n.DNSName),
+    os: n.OS || '',
+    ips: n.TailscaleIPs || [],
+    online: !!n.Online,
+    active: !!n.Active,
+    lastSeen: n.LastSeen && n.LastSeen !== ZERO_TIME ? n.LastSeen : null,
+    exitNode: !!n.ExitNode,
+    exitNodeOption: !!n.ExitNodeOption,
+    relay: n.Relay || '',
+    curAddr: n.CurAddr || ''
+  };
+}
+
+function summarizeStatus(st) {
+  var peers = Object.keys(st.Peer || {}).map(function (k) {
+    return summarizeNode(st.Peer[k]);
+  });
+  peers.sort(function (a, b) {
+    if (a.online !== b.online) return a.online ? -1 : 1;
+    return a.hostName.toLowerCase() < b.hostName.toLowerCase() ? -1 : 1;
+  });
+  var tailnet = st.CurrentTailnet || {};
+  return {
+    backendState: st.BackendState,
+    authURL: st.AuthURL || '',
+    version: st.Version || '',
+    tailnet: { name: tailnet.Name || '', magicDNSSuffix: tailnet.MagicDNSSuffix || '' },
+    self: summarizeNode(st.Self),
+    peers: peers,
+    health: st.Health || []
+  };
+}
+
+// Wraps a promise-returning handler into a Luna method.
+function register(name, handler) {
+  service.register(name, function (message) {
+    Promise.resolve()
+      .then(function () { return handler(message.payload || {}); })
+      .then(function (result) {
+        var out = result || {};
+        out.returnValue = true;
+        message.respond(out);
+      })
+      .catch(function (err) {
+        message.respond({ returnValue: false, errorText: err && err.message ? err.message : String(err) });
+      });
+  });
+}
+
+// --- Methods ---
+
+// Not "info": webos-service reserves that name (it lists the methods).
+register('getInfo', function () {
+  return {
+    serviceVersion: pkg.version,
+    uid: process.getuid(),
+    elevated: process.getuid() === 0,
+    daemonSocket: fs.existsSync(SOCKET_PATH)
+  };
+});
+
+register('status', function () {
+  return localApi('GET', 'status').then(summarizeStatus);
+});
+
+register('setRunning', function (params) {
+  if (typeof params.running !== 'boolean') {
+    throw new Error('"running" must be a boolean');
+  }
+  return localApi('PATCH', 'prefs', {
+    WantRunning: params.running,
+    WantRunningSet: true
+  }).then(function () { return { running: params.running }; });
+});
+
+// Starts an interactive login; the URL then appears in status().authURL.
+register('login', function () {
+  return localApi('POST', 'login-interactive').then(function () { return {}; });
+});
+
+// Exits so that the next call starts a fresh process (needed after
+// elevate-service, which only takes effect on a new process).
+register('restart', function () {
+  setTimeout(function () { process.exit(0); }, 300);
+  return {};
+});

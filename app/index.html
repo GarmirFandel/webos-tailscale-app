@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920, height=1080">
+  <title>Tailscale Manager</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icon.png" alt="" class="brand-icon">
+      <h1>Tailscale Manager</h1>
+    </div>
+    <div id="state-pill" class="pill pill-muted">Loading…</div>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <main class="layout">
+    <section class="side">
+      <div class="card" id="self-card"></div>
+      <div class="actions" id="actions"></div>
+      <p id="error" class="error" hidden></p>
+    </section>
+
+    <section class="peers">
+      <h2 class="section-title">Devices <span id="peer-count" class="muted"></span></h2>
+      <div id="peer-grid" class="peer-grid"></div>
+    </section>
+  </main>
+
+  <div id="login-overlay" class="overlay" hidden>
+    <div class="overlay-box">
+      <h2>Log in to Tailscale</h2>
+      <p class="muted">Open this address on your phone or computer:</p>
+      <p id="login-url" class="login-url"></p>
+      <p class="muted small">This screen closes by itself once the login is complete.</p>
+      <button class="btn focusable" data-key="login-close" id="login-close">Close</button>
+    </div>
+  </div>
+
+  <script src="js/mock.js"></script>
+  <script src="js/luna.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
