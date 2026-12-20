@@ -91,7 +91,13 @@ function summarizeNode(n) {
     exitNode: !!n.ExitNode,
     exitNodeOption: !!n.ExitNodeOption,
     relay: n.Relay || '',
-    curAddr: n.CurAddr || ''
+    curAddr: n.CurAddr || '',
+    rxBytes: n.RxBytes || 0,
+    txBytes: n.TxBytes || 0,
+    created: n.Created && n.Created !== ZERO_TIME ? n.Created : null,
+    keyExpiry: n.KeyExpiry || null,
+    tags: n.Tags || [],
+    routes: n.PrimaryRoutes || []
   };
 }
 
@@ -104,6 +110,7 @@ function summarizeStatus(st) {
     return a.hostName.toLowerCase() < b.hostName.toLowerCase() ? -1 : 1;
   });
   var tailnet = st.CurrentTailnet || {};
+  var exitNode = peers.filter(function (p) { return p.exitNode; })[0] || null;
   return {
     backendState: st.BackendState,
     authURL: st.AuthURL || '',
@@ -111,6 +118,7 @@ function summarizeStatus(st) {
     tailnet: { name: tailnet.Name || '', magicDNSSuffix: tailnet.MagicDNSSuffix || '' },
     self: summarizeNode(st.Self),
     peers: peers,
+    exitNodeId: exitNode ? exitNode.id : '',
     health: st.Health || []
   };
 }
@@ -157,9 +165,35 @@ register('setRunning', function (params) {
   }).then(function () { return { running: params.running }; });
 });
 
+// Routes all internet traffic through a peer ("" stops using one).
+// LAN access stays allowed, so the TV remains reachable from home (SSH,
+// casting, DLNA). Works on webOS even without kernel policy routing:
+// tailscaled binds its own sockets to the physical interface.
+register('setExitNode', function (params) {
+  if (typeof params.id !== 'string') {
+    throw new Error('"id" must be a string (empty to stop using an exit node)');
+  }
+  var prefs = {
+    ExitNodeID: params.id,
+    ExitNodeIDSet: true,
+    ExitNodeIP: '',
+    ExitNodeIPSet: true
+  };
+  if (params.id) {
+    prefs.ExitNodeAllowLANAccess = true;
+    prefs.ExitNodeAllowLANAccessSet = true;
+  }
+  return localApi('PATCH', 'prefs', prefs).then(function () { return { id: params.id }; });
+});
+
 // Starts an interactive login; the URL then appears in status().authURL.
 register('login', function () {
   return localApi('POST', 'login-interactive').then(function () { return {}; });
+});
+
+// Logs this device out of the tailnet (a new login is needed afterwards).
+register('logout', function () {
+  return localApi('POST', 'logout').then(function () { return {}; });
 });
 
 // Exits so that the next call starts a fresh process (needed after

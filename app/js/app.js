@@ -7,7 +7,7 @@
   'use strict';
 
   var POLL_MS = 5000;
-  var POLL_LOGIN_MS = 2000;
+  var POLL_FAST_MS = 2000;
   var HBCHANNEL_EXEC = 'luna://org.webosbrew.hbchannel.service/exec';
   var ELEVATE_CMD = '/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/elevate-service com.garmirfandel.tailscale.service';
 
@@ -17,11 +17,17 @@
     statusError: null,
     actionError: null,
     busy: false,
-    loginRequested: false
+    // Open overlay: null | 'peer' | 'login' | 'logout'
+    overlay: null,
+    detailId: null,
+    // Element to focus again when the overlay closes.
+    returnFocusKey: null
   };
   var pollTimer = null;
 
   var $ = function (id) { return document.getElementById(id); };
+
+  // --- Formatting ---
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -42,38 +48,77 @@
     return Math.round(h / 24) + ' days ago';
   }
 
+  function formatDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+
+  function formatBytes(n) {
+    if (!n) return '0 B';
+    var units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    var i = Math.min(units.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
+    return (n / Math.pow(1024, i)).toFixed(i ? 1 : 0) + ' ' + units[i];
+  }
+
   function ipv4(node) { return (node.ips || []).filter(function (ip) { return ip.indexOf(':') < 0; })[0] || ''; }
   function ipv6(node) { return (node.ips || []).filter(function (ip) { return ip.indexOf(':') >= 0; })[0] || ''; }
+
+  function connectionText(p) {
+    if (!p.online) return '—';
+    if (p.curAddr) return 'Direct (' + p.curAddr + ')';
+    if (p.relay) return 'Relayed via DERP ' + p.relay.toUpperCase();
+    return '—';
+  }
+
+  function findPeer(id) {
+    var peers = state.status ? state.status.peers : [];
+    return peers.filter(function (p) { return p.id === id; })[0] || null;
+  }
 
   // Replaces innerHTML only when it actually changed.
   function setHtml(el, html) {
     if (el.__html !== html) { el.innerHTML = html; el.__html = html; }
   }
 
+  function button(key, label, cls, disabled, extra) {
+    return '<button class="btn ' + (cls || '') + ' focusable" data-key="' + key + '" data-action="' + key + '"' +
+      (disabled ? ' disabled' : '') + (extra || '') + '>' + esc(label) + '</button>';
+  }
+
+  function kvList(rows) {
+    return '<dl class="kv">' + rows.filter(function (r) { return r; }).map(function (r) {
+      return '<dt>' + esc(r[0]) + '</dt><dd' + (r[2] ? ' class="mono"' : '') + '>' + esc(r[1]) + '</dd>';
+    }).join('') + '</dl>';
+  }
+
+  function canWrite() {
+    return !!(state.info && state.info.elevated) && !state.busy && !state.statusError;
+  }
+
   // --- Rendering ---
 
   var STATES = {
-    Running: ['Connected', 'pill-good'],
-    Starting: ['Connecting…', 'pill-warn'],
-    Stopped: ['Disconnected', 'pill-muted'],
-    NeedsLogin: ['Login required', 'pill-warn'],
-    NeedsMachineAuth: ['Waiting for admin approval', 'pill-warn'],
-    NoState: ['Starting…', 'pill-muted']
+    Running: ['Connected', 'state-good'],
+    Starting: ['Connecting…', 'state-warn'],
+    Stopped: ['Disconnected', 'state-muted'],
+    NeedsLogin: ['Login required', 'state-warn'],
+    NeedsMachineAuth: ['Waiting for admin approval', 'state-warn'],
+    NoState: ['Starting…', 'state-muted']
   };
 
   function backend() { return state.status ? state.status.backendState : null; }
 
-  function renderPill() {
+  function renderState() {
     var label, cls;
-    if (state.statusError) { label = 'Daemon not reachable'; cls = 'pill-bad'; }
-    else if (!state.status) { label = 'Loading…'; cls = 'pill-muted'; }
+    if (state.statusError) { label = 'Daemon not reachable'; cls = 'state-bad'; }
+    else if (!state.status) { label = 'Loading…'; cls = 'state-muted'; }
     else {
-      var s = STATES[backend()] || [backend(), 'pill-muted'];
+      var s = STATES[backend()] || [backend(), 'state-muted'];
       label = s[0]; cls = s[1];
     }
-    var pill = $('state-pill');
-    pill.textContent = label;
-    pill.className = 'pill ' + cls;
+    $('state-label').textContent = label;
+    $('state').className = 'state ' + cls;
   }
 
   function renderBanner() {
@@ -82,7 +127,7 @@
       banner.hidden = false;
       setHtml(banner,
         '<span>The service has no root access, so Tailscale can only be viewed, not controlled.</span>' +
-        '<button class="btn btn-primary focusable" data-key="elevate" data-action="elevate">Grant root access</button>');
+        button('elevate', 'Grant root access', 'btn-primary'));
     } else {
       banner.hidden = true;
     }
@@ -97,34 +142,32 @@
       html = '<h2>…</h2>';
     } else {
       var self = st.self;
-      var rows = [
-        ['IPv4', ipv4(self) || '—'],
-        ['IPv6', ipv6(self) || '—'],
+      var exit = findPeer(st.exitNodeId);
+      html = '<h2>' + esc(self.hostName) + '</h2><div class="subtitle">This TV</div>' + kvList([
+        ['IPv4', ipv4(self) || '—', true],
+        ['IPv6', ipv6(self) || '—', true],
         ['DNS name', self.dnsName || '—'],
         ['Tailnet', st.tailnet.name || '—'],
+        ['Exit node', exit ? exit.hostName : 'None'],
         ['Version', (st.version || '').split('-')[0] || '—']
-      ];
-      html = '<h2>' + esc(self.hostName) + '</h2><span class="muted">This TV</span>' +
-        '<dl class="kv">' + rows.map(function (r) {
-          return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>';
-        }).join('') + '</dl>';
+      ]);
     }
     setHtml($('self-card'), html);
   }
 
-  function button(key, label, cls, disabled) {
-    return '<button class="btn ' + cls + ' focusable" data-key="' + key + '" data-action="' + key + '"' +
-      (disabled ? ' disabled' : '') + '>' + esc(label) + '</button>';
-  }
-
   function renderActions() {
-    var canWrite = !!(state.info && state.info.elevated) && !state.busy && !state.statusError;
+    var w = canWrite();
     var b = backend();
     var html = '';
-    if (b === 'Running' || b === 'Starting') html += button('disconnect', 'Disconnect', 'btn-danger', !canWrite);
-    else if (b === 'Stopped') html += button('connect', 'Connect', 'btn-primary', !canWrite);
-    else if (b === 'NeedsLogin') html += button('login', 'Log in', 'btn-primary', !canWrite);
+    if (b === 'Running' || b === 'Starting') html += button('disconnect', 'Disconnect', '', !w);
+    else if (b === 'Stopped') html += button('connect', 'Connect', 'btn-primary', !w);
+    else if (b === 'NeedsLogin') html += button('login', 'Log in', 'btn-primary', !w);
+    if (state.status && state.status.exitNodeId) html += button('exit-stop', 'Stop using exit node', '', !w);
     html += button('refresh', 'Refresh', '', state.busy);
+    // Logged in = any state except NeedsLogin/NoState.
+    if (b === 'Running' || b === 'Starting' || b === 'Stopped' || b === 'NeedsMachineAuth') {
+      html += button('logout', 'Log out', 'btn-danger', !w);
+    }
     setHtml($('actions'), html);
 
     var err = $('error');
@@ -132,57 +175,140 @@
     err.textContent = state.actionError || '';
   }
 
+  function peerTags(p) {
+    var tags = [];
+    if (p.exitNode) tags.push(['Exit node · in use', true]);
+    else if (p.exitNodeOption) tags.push(['Exit node', false]);
+    (p.tags || []).forEach(function (t) { tags.push([t.replace(/^tag:/, ''), false]); });
+    return tags;
+  }
+
+  function renderTags(tags) {
+    if (!tags.length) return '';
+    return '<span class="tags">' + tags.map(function (t) {
+      return '<span class="tag' + (t[1] ? ' tag-strong' : '') + '">' + esc(t[0]) + '</span>';
+    }).join('') + '</span>';
+  }
+
   function renderPeers() {
     var st = state.status;
     var peers = st && !state.statusError ? st.peers : [];
     var online = peers.filter(function (p) { return p.online; }).length;
-    $('peer-count').textContent = peers.length ? '(' + online + ' of ' + peers.length + ' online)' : '';
+    $('peer-count').textContent = peers.length ? '· ' + online + ' of ' + peers.length + ' online' : '';
 
     var html;
     if (!peers.length) {
       html = '<p class="empty">' + (st ? 'No other devices in this tailnet.' : '') + '</p>';
     } else {
       html = peers.map(function (p) {
-        var tags = [];
-        if (p.exitNode) tags.push('Exit node in use');
-        else if (p.exitNodeOption) tags.push('Exit node');
-        if (p.online && p.active) tags.push(p.curAddr ? 'Direct' : 'Relayed' + (p.relay ? ' (' + p.relay + ')' : ''));
-        return '<div class="peer focusable' + (p.online ? '' : ' offline') + '" tabindex="0" data-key="peer-' + esc(p.id) + '">' +
-          '<div class="peer-head"><span class="dot' + (p.online ? ' on' : '') + '"></span>' +
-          '<span class="peer-name">' + esc(p.hostName) + '</span></div>' +
-          '<div class="peer-meta">' + esc(ipv4(p)) + ' · ' + esc(p.os || '?') + '<br>' +
-          (p.online ? 'Online' : 'Last seen ' + esc(timeAgo(p.lastSeen) || 'never')) + '</div>' +
-          tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') +
-          '</div>';
+        return '<button class="peer focusable' + (p.online ? '' : ' offline') + '" data-key="peer-' + esc(p.id) +
+          '" data-action="peer" data-id="' + esc(p.id) + '">' +
+          '<span class="peer-head"><span class="dot' + (p.online ? ' on' : '') + '"></span>' +
+          '<span class="peer-name">' + esc(p.hostName) + '</span></span>' +
+          '<span class="peer-meta"><span class="mono">' + esc(ipv4(p)) + '</span><br>' + esc(p.os || '?') + ' · ' +
+          (p.online ? 'Online' : 'Last seen ' + esc(timeAgo(p.lastSeen) || 'never')) + '</span>' +
+          renderTags(peerTags(p)) +
+          '</button>';
       }).join('');
     }
     setHtml($('peer-grid'), html);
   }
 
-  function renderLogin() {
-    var st = state.status;
-    var show = state.loginRequested && !!st;
-    var overlay = $('login-overlay');
-    var wasHidden = overlay.hidden;
-    overlay.hidden = !show;
-    if (show) {
-      $('login-url').textContent = st.authURL || 'Waiting for the login address…';
-      if (wasHidden) Nav.focusKey('login-close');
-    }
+  function renderPeerDetail() {
+    var p = state.overlay === 'peer' ? findPeer(state.detailId) : null;
+    if (state.overlay === 'peer' && !p) { state.overlay = null; return; } // device left the tailnet
+
+    if (!p) return;
+    var routes = (p.routes || []).filter(function (r) { return r !== '0.0.0.0/0' && r !== '::/0'; });
+    var expiry = p.keyExpiry ? formatDate(p.keyExpiry) : 'Never';
+    setHtml($('peer-detail'),
+      '<div class="detail-head"><span class="dot' + (p.online ? ' on' : '') + '"></span><h2>' + esc(p.hostName) + '</h2>' +
+      (p.exitNode ? '<span class="tag tag-strong">Exit node · in use</span>' : '') + '</div>' +
+      kvList([
+        ['Status', p.online ? 'Online' : 'Offline · last seen ' + (timeAgo(p.lastSeen) || 'never')],
+        ['IPv4', ipv4(p) || '—', true],
+        ['IPv6', ipv6(p) || '—', true],
+        ['DNS name', p.dnsName || '—'],
+        ['OS', p.os || '—'],
+        ['Connection', connectionText(p)],
+        (p.rxBytes || p.txBytes) ? ['Traffic', '↓ ' + formatBytes(p.rxBytes) + ' · ↑ ' + formatBytes(p.txBytes)] : null,
+        routes.length ? ['Subnet routes', routes.join(', '), true] : null,
+        p.tags && p.tags.length ? ['Tags', p.tags.join(', ')] : null,
+        ['Key expiry', expiry],
+        p.created ? ['Added', formatDate(p.created)] : null
+      ]) +
+      (p.exitNodeOption && !p.exitNode
+        ? '<p class="note">As exit node, all internet traffic from this TV goes through ' + esc(p.hostName) +
+          '. Devices on your home network can still reach the TV.</p>'
+        : ''));
+
+    var w = canWrite();
+    var buttons = '';
+    if (p.exitNode) buttons += button('exit-stop', 'Stop using as exit node', 'btn-primary', !w, ' data-default');
+    else if (p.exitNodeOption) buttons += button('exit-use', 'Use as exit node', 'btn-primary', !w || !p.online, ' data-default');
+    buttons += button('close-overlay', 'Close', '', false, p.exitNodeOption ? '' : ' data-default');
+    setHtml($('peer-buttons'), buttons);
   }
 
-  function render() {
-    var focusedKey = document.activeElement && document.activeElement.getAttribute('data-key');
-    renderPill();
+  function renderOverlays() {
+    renderPeerDetail();
+    if (state.overlay === 'login') {
+      var url = state.status && state.status.authURL;
+      $('login-url').textContent = url || 'Waiting for the login address…';
+    }
+    $('peer-overlay').hidden = state.overlay !== 'peer';
+    $('login-overlay').hidden = state.overlay !== 'login';
+    $('logout-overlay').hidden = state.overlay !== 'logout';
+  }
+
+  function isVisible(el) {
+    var r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && !el.disabled;
+  }
+
+  // Keeps the focus on the same logical element across re-renders, and
+  // inside the open overlay (if any).
+  function restoreFocus(preferredKey) {
+    var overlay = document.querySelector('.overlay:not([hidden])');
+    var scope = overlay || document;
+    if (preferredKey) {
+      var el = scope.querySelector('.focusable[data-key="' + preferredKey + '"]');
+      if (el && isVisible(el)) { el.focus({ preventScroll: true }); return; }
+    }
+    var active = document.activeElement;
+    if (active && active !== document.body && scope.contains(active) && isVisible(active)) return;
+    if (overlay) {
+      var def = overlay.querySelector('.focusable[data-default]');
+      if (def && isVisible(def)) { def.focus({ preventScroll: true }); return; }
+    }
+    Nav.focusFirst();
+  }
+
+  function render(preferredKey) {
+    var focusedKey = preferredKey ||
+      (document.activeElement && document.activeElement.getAttribute('data-key'));
+    renderState();
     renderBanner();
     renderSelf();
     renderActions();
     renderPeers();
-    renderLogin();
-    // Restore focus if the focused element was re-created or disappeared.
-    if (!focusedKey || !Nav.focusKey(focusedKey)) {
-      if (!document.activeElement || document.activeElement === document.body) Nav.focusFirst();
-    }
+    renderOverlays();
+    restoreFocus(focusedKey);
+  }
+
+  // --- Overlays ---
+
+  function openOverlay(name, extra) {
+    state.returnFocusKey = document.activeElement && document.activeElement.getAttribute('data-key');
+    state.overlay = name;
+    for (var k in extra) state[k] = extra[k];
+    render('__none__'); // let restoreFocus pick the overlay's default button
+  }
+
+  function closeOverlay() {
+    state.overlay = null;
+    state.detailId = null;
+    render(state.returnFocusKey);
   }
 
   // --- Data ---
@@ -196,7 +322,7 @@
     return Luna.service('status').then(function (res) {
       state.status = res;
       state.statusError = null;
-      if (state.loginRequested && res.backendState === 'Running') state.loginRequested = false;
+      if (state.overlay === 'login' && res.backendState === 'Running') state.overlay = null;
     }).catch(function (err) {
       state.statusError = err.message;
     });
@@ -206,7 +332,8 @@
     clearTimeout(pollTimer);
     return Promise.all([loadInfo(), loadStatus()]).then(function () {
       render();
-      if (!document.hidden) pollTimer = setTimeout(refresh, state.loginRequested ? POLL_LOGIN_MS : POLL_MS);
+      var fast = state.overlay === 'login' || state.overlay === 'peer';
+      if (!document.hidden) pollTimer = setTimeout(refresh, fast ? POLL_FAST_MS : POLL_MS);
     });
   }
 
@@ -221,15 +348,35 @@
       .then(function () { state.busy = false; return refresh(); });
   }
 
+  // While busy the buttons are disabled and lose focus: afterwards focus
+  // the button that replaced the one pressed.
+  function setExitNode(id) {
+    var inOverlay = state.overlay === 'peer';
+    var nextKey = inOverlay ? (id ? 'exit-stop' : 'exit-use') : 'refresh';
+    return runAction(function () { return Luna.service('setExitNode', { id: id }); })
+      .then(function () { render(nextKey); });
+  }
+
   var ACTIONS = {
     connect: function () { return runAction(function () { return Luna.service('setRunning', { running: true }); }); },
     disconnect: function () { return runAction(function () { return Luna.service('setRunning', { running: false }); }); },
     login: function () {
       return runAction(function () {
-        return Luna.service('login').then(function () { state.loginRequested = true; });
+        return Luna.service('login').then(function () { openOverlay('login'); });
       });
     },
     refresh: function () { return runAction(function () {}); },
+    peer: function (el) { openOverlay('peer', { detailId: el.getAttribute('data-id') }); },
+    'exit-use': function () { return setExitNode(state.detailId); },
+    'exit-stop': function () { return setExitNode(''); },
+    logout: function () { openOverlay('logout'); },
+    'logout-confirm': function () {
+      state.overlay = null;
+      state.returnFocusKey = null;
+      return runAction(function () { return Luna.service('logout'); })
+        .then(function () { render('login'); });
+    },
+    'close-overlay': closeOverlay,
     elevate: function () {
       return runAction(function () {
         return Luna.call(HBCHANNEL_EXEC, { command: ELEVATE_CMD })
@@ -243,13 +390,8 @@
   document.addEventListener('click', function (e) {
     var el = e.target.closest && e.target.closest('[data-action]');
     if (el && !el.disabled && ACTIONS[el.getAttribute('data-action')]) {
-      ACTIONS[el.getAttribute('data-action')]();
+      ACTIONS[el.getAttribute('data-action')](el);
     }
-  });
-
-  $('login-close').addEventListener('click', function () {
-    state.loginRequested = false;
-    render();
   });
 
   document.addEventListener('visibilitychange', function () {
@@ -258,9 +400,9 @@
   });
 
   window.App = {
-    // Back key: close the login overlay first; otherwise let nav.js exit.
+    // Back key: close the open overlay first; otherwise nav.js exits the app.
     onBack: function () {
-      if (state.loginRequested) { state.loginRequested = false; render(); return true; }
+      if (state.overlay) { closeOverlay(); return true; }
       return false;
     }
   };

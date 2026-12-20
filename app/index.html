@@ -12,7 +12,7 @@
       <img src="icon.png" alt="" class="brand-icon">
       <h1>Tailscale Manager</h1>
     </div>
-    <div id="state-pill" class="pill pill-muted">Loading…</div>
+    <div id="state" class="state state-muted"><span class="state-dot"></span><span id="state-label">Loading…</span></div>
   </header>
 
   <div id="banner" class="banner" hidden></div>
@@ -30,13 +30,36 @@
     </section>
   </main>
 
+  <!-- Device detail -->
+  <div id="peer-overlay" class="overlay" hidden>
+    <div class="overlay-box overlay-wide">
+      <div id="peer-detail"></div>
+      <div id="peer-buttons" class="overlay-buttons"></div>
+    </div>
+  </div>
+
+  <!-- Login -->
   <div id="login-overlay" class="overlay" hidden>
     <div class="overlay-box">
       <h2>Log in to Tailscale</h2>
       <p class="muted">Open this address on your phone or computer:</p>
       <p id="login-url" class="login-url"></p>
       <p class="muted small">This screen closes by itself once the login is complete.</p>
-      <button class="btn focusable" data-key="login-close" id="login-close">Close</button>
+      <div class="overlay-buttons">
+        <button class="btn focusable" data-key="login-close" data-action="close-overlay">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Logout confirmation -->
+  <div id="logout-overlay" class="overlay" hidden>
+    <div class="overlay-box">
+      <h2>Log out of Tailscale?</h2>
+      <p class="muted">This TV leaves the tailnet until you log in again.</p>
+      <div class="overlay-buttons">
+        <button class="btn focusable" data-key="logout-cancel" data-action="close-overlay" data-default>Cancel</button>
+        <button class="btn btn-danger focusable" data-key="logout-confirm" data-action="logout-confirm">Log out</button>
+      </div>
     </div>
   </div>
 

@@ -62,9 +62,9 @@ const CORNER_R = 0.22;
 function hex(c) {
   return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 }
-const BG_TOP = hex('#3566d6');
-const BG_BOTTOM = hex('#18306e');
-const LINE = hex('#a9c4ff');
+const BG_TOP = hex('#2e2e2e');
+const BG_BOTTOM = hex('#141414');
+const LINE = hex('#7a7a7a');
 const NODE = hex('#ffffff');
 
 function inRoundedSquare(x, y) {

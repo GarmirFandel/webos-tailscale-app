@@ -2,7 +2,8 @@
 
 An app for **rooted** LG webOS TVs to see and control
 [Tailscale](https://tailscale.com) from the couch: connection state,
-this TV's addresses, and the devices in your tailnet.
+this TV's addresses, the devices in your tailnet with their details,
+connect/disconnect, log in/out, and choosing an **exit node**.
 
 > Unofficial project, not affiliated with Tailscale Inc. or LG.
 
@@ -10,6 +11,11 @@ this TV's addresses, and the devices in your tailnet.
 `/media/developer/bin` with `tailscaled` started at boot from
 `/var/lib/webosbrew/init.d/`. Planned next: installing and updating
 Tailscale from the app, QR-code login, update notifications.
+
+Exit nodes work even though the TV kernel (4.4) lacks policy routing:
+`tailscaled` binds its own sockets to the physical interface. LAN access
+is always kept on while an exit node is in use, so the TV stays reachable
+from your home network.
 
 ## Requirements
 

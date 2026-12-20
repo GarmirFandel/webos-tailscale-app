@@ -1,14 +1,14 @@
 {
   "id": "com.garmirfandel.tailscale",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "vendor": "GarmirFandel",
   "type": "web",
   "main": "index.html",
   "title": "Tailscale Manager",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
-  "bgColor": "#0e1014",
-  "iconColor": "#18306e",
+  "bgColor": "#121212",
+  "iconColor": "#1c1c1c",
   "resolution": "1920x1080",
   "disableBackHistoryAPI": true
 }
