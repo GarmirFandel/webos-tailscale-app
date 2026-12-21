@@ -48,31 +48,33 @@ h1, h2 { margin: 0; font-weight: 600; }
 .small { font-size: 22px; }
 .mono { font-family: var(--mono); font-size: 0.92em; }
 
-/* --- Top bar --- */
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 36px;
-}
+/* --- Column headers: same height on both sides, so the TV card and the
+   device grid start on the same line. --- */
+.col-head { display: flex; align-items: center; height: 64px; }
+.side > .col-head + * { margin-top: 24px; }
+/* The grid has 12px of padding (room for the focus ring): its cards line up
+   with the TV card. */
+.peers > .col-head + .peer-grid { margin-top: 12px; }
 .brand { display: flex; align-items: center; }
 .brand-icon { width: 56px; height: 56px; margin-right: 20px; }
 .brand h1 { font-size: 38px; letter-spacing: -0.5px; }
 .app-version { margin: 10px 0 0 18px; color: var(--muted); font-size: 22px; }
 
-.topnote { margin: 0 28px 0 auto; color: var(--muted); font-size: 22px; }
+.topnote { margin-left: auto; color: var(--muted); font-size: 22px; }
 
 .state {
+  flex: none;
   display: flex;
   align-items: center;
-  padding: 10px 24px;
+  margin-left: 20px;
+  padding: 8px 18px;
   border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: 24px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  font-size: 21px;
   font-weight: 600;
 }
-.state-dot { width: 14px; height: 14px; border-radius: 50%; margin-right: 12px; background: currentColor; }
+.state-dot { width: 12px; height: 12px; border-radius: 50%; margin-right: 10px; background: currentColor; }
 .state-good { color: var(--good); }
 .state-warn { color: var(--warn); }
 .state-bad { color: var(--bad); }
@@ -101,7 +103,8 @@ h1, h2 { margin: 0; font-weight: 600; }
 .side { display: flex; flex-direction: column; min-height: 0; }
 .side > * + * { margin-top: 28px; }
 .peers { display: flex; flex-direction: column; min-height: 0; }
-.section-title { font-size: 28px; margin-bottom: 20px; }
+.legal { margin: 20px 0 0; color: var(--faint); font-size: 18px; text-align: right; }
+.section-title { font-size: 28px; margin: 0; }
 
 .card {
   background: var(--surface);
@@ -110,6 +113,49 @@ h1, h2 { margin: 0; font-weight: 600; }
   padding: 32px;
 }
 .card h2 { font-size: 32px; word-break: break-all; }
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; }
+.card-title { min-width: 0; }
+
+/* Switch rows (Chromium 79: no transitions, they are not smooth on the TV). */
+.toggles { padding: 8px; }
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font: inherit;
+  font-size: 25px;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 20px;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+.toggle + .toggle { margin-top: 4px; }
+.toggle[disabled] { opacity: 0.4; }
+.switch {
+  flex: none;
+  position: relative;
+  width: 64px;
+  height: 36px;
+  margin-left: 24px;
+  border-radius: 18px;
+  background: var(--border-strong);
+}
+.switch .knob {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #f2f2f2;
+}
+.switch.on { background: var(--good); }
+.switch.on .knob { left: 32px; }
 .subtitle { color: var(--muted); font-size: 22px; margin-top: 4px; }
 
 .kv { display: grid; grid-template-columns: 180px 1fr; row-gap: 14px; margin: 26px 0 0; }
@@ -118,8 +164,11 @@ h1, h2 { margin: 0; font-weight: 600; }
 
 .actions { display: flex; flex-direction: column; }
 .actions > * + * { margin-top: 12px; }
-/* Up to six buttons must fit under the card. */
+/* Every button and both switches must fit under the card. */
 .actions .btn { padding-top: 14px; padding-bottom: 14px; }
+.actions-row { display: flex; }
+.actions-row .btn { flex: 1; text-align: center; }
+.actions-row .btn + .btn { margin-left: 12px; }
 
 .error { margin: 0; color: var(--bad); font-size: 22px; }
 

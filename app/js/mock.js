@@ -15,6 +15,7 @@
   var installed = /mock=missing/.test(location.search) ? null : '1.106.6';
   var jobStart = 0;
   var notifyOn = true;
+  var bootOn = true;
   // ?mock=noroot simulates the service without root (as after an app update).
   var rooted = !/mock=noroot/.test(location.search);
   var JOB_MS = 6000;
@@ -66,8 +67,12 @@
         else if (method === 'login') { loginStarted = true; resolve({ returnValue: true }); }
         else if (method === 'setExitNode') { exitNodeId = params.id; resolve({ returnValue: true }); }
         else if (method === 'exec') { rooted = true; resolve({ returnValue: true }); }
-        else if (method === 'getSettings') resolve({ returnValue: true, notify: notifyOn, lastCheck: null, scheduled: true });
-        else if (method === 'setSettings') { notifyOn = params.notify; resolve({ returnValue: true, notify: notifyOn }); }
+        else if (method === 'getSettings') resolve({ returnValue: true, notify: notifyOn, lastCheck: null, scheduled: true, bootStart: installed ? bootOn : null });
+        else if (method === 'setSettings') {
+          if (typeof params.notify === 'boolean') notifyOn = params.notify;
+          if (typeof params.bootStart === 'boolean') bootOn = params.bootStart;
+          resolve({ returnValue: true, notify: notifyOn, bootStart: bootOn });
+        }
         else if (method === 'checkUpdate') resolve({
           returnValue: true, root: rooted, installed: rooted ? installed : null, latest: '1.108.0', arch: 'arm64',
           updateAvailable: !!installed && installed !== '1.108.0'

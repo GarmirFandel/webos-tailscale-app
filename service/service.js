@@ -229,14 +229,21 @@ register('backgroundCheck', function (params) {
   return checker.backgroundCheck(updater.checkUpdate, !!params.force, !!params.test);
 });
 
+// { notify, lastCheck, scheduled, bootStart (null if Tailscale is missing) }
 register('getSettings', function () {
-  return checker.getSettings();
+  var s = checker.getSettings();
+  s.bootStart = updater.getBootStart();
+  return s;
 });
 
-// {notify: bool}: turns the update notifications on or off.
+// {notify: bool} turns the update notifications on or off;
+// {bootStart: bool} chooses whether Tailscale starts with the TV.
 register('setSettings', function (params) {
   if (process.getuid() !== 0) throw new Error('The service needs root access to change settings');
-  return checker.setSettings(params);
+  var s = checker.setSettings(params);
+  if (typeof params.bootStart === 'boolean') updater.setBootStart(params.bootStart);
+  s.bootStart = updater.getBootStart();
+  return s;
 });
 
 checker.ensureInstalled();

@@ -203,11 +203,33 @@ function resolvConfMounted() {
   } catch (e) { return false; }
 }
 
+// Created executable (start with the TV: on by default). An existing script
+// keeps its mode, which is the user's "Start with the TV" choice.
 function ensureInitScript() {
   if (!fs.existsSync(INIT_SCRIPT)) {
     fs.writeFileSync(INIT_SCRIPT, INIT_SCRIPT_BODY);
+    fs.chmodSync(INIT_SCRIPT, 493); // 0755
   }
-  fs.chmodSync(INIT_SCRIPT, 493); // 0755
+}
+
+// Homebrew Channel runs init.d with run-parts, which skips files that are not
+// executable: the script's exec bit is the "start with the TV" switch.
+// null when Tailscale's boot script does not exist (not installed).
+function getBootStart() {
+  try {
+    return (fs.statSync(INIT_SCRIPT).mode & 73) !== 0; // any x bit (0111)
+  } catch (e) { return null; }
+}
+
+function setBootStart(on) {
+  if (process.getuid() !== 0) throw new Error('The service needs root access to change settings');
+  if (!fs.existsSync(INIT_SCRIPT)) {
+    if (!on) return false;
+    ensureInitScript();
+    return true;
+  }
+  fs.chmodSync(INIT_SCRIPT, on ? 493 : 420); // 0755 / 0644
+  return getBootStart();
 }
 
 function waitFor(check, timeoutMs) {
@@ -362,6 +384,8 @@ function getJob() {
 }
 
 module.exports = {
+  getBootStart: getBootStart,
+  setBootStart: setBootStart,
   checkUpdate: checkUpdate,
   startUpdate: startUpdate,
   getJob: getJob,

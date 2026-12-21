@@ -7,7 +7,8 @@ connect/disconnect, log in/out (with a QR code), choosing an **exit node**,
 installing or updating Tailscale itself, and a TV notification when a new
 Tailscale version is out.
 
-> Unofficial project, not affiliated with Tailscale Inc. or LG.
+> Unofficial project, not affiliated with or endorsed by Tailscale Inc. or LG.
+> Tailscale is a registered trademark of Tailscale Inc.
 
 **Status: early prototype.**
 

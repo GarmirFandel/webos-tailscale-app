@@ -171,19 +171,22 @@
 
   function renderSelf() {
     var st = state.status;
-    var html;
+    var title, html;
     if (notInstalled()) {
-      html = '<h2>Tailscale is not installed</h2><p class="muted">Install the latest stable version from pkgs.tailscale.com. ' +
+      title = '<h2>Not installed</h2>';
+      html = '<p class="muted">Install the latest stable version of Tailscale from pkgs.tailscale.com. ' +
         'It starts automatically with the TV.</p>';
     } else if (state.statusError) {
-      html = '<h2>Tailscale is not running</h2><p class="muted">' + esc(state.statusError) + '</p>' +
-        kvList([['Version', versionText()]]);
+      title = '<h2>Tailscale</h2>';
+      html = '<p class="muted">' + esc(state.statusError) + '</p>' + kvList([['Version', versionText()]]);
     } else if (!st || !st.self) {
-      html = '<h2>…</h2>';
+      title = '<h2>…</h2>';
+      html = '';
     } else {
       var self = st.self;
       var exit = findPeer(st.exitNodeId);
-      html = '<h2>' + esc(self.hostName) + '</h2><div class="subtitle">This TV</div>' + kvList([
+      title = '<h2>' + esc(self.hostName) + '</h2><div class="subtitle">This TV</div>';
+      html = kvList([
         ['IPv4', ipv4(self) || '—', true],
         ['IPv6', ipv6(self) || '—', true],
         ['DNS name', self.dnsName || '—'],
@@ -192,7 +195,25 @@
         ['Version', versionText()]
       ]);
     }
-    setHtml($('self-card'), html);
+    setHtml($('self-title'), title);
+    setHtml($('self-body'), html);
+  }
+
+  function toggle(key, label, on, disabled) {
+    return '<button class="toggle focusable" role="switch" aria-checked="' + !!on + '" data-key="' + key +
+      '" data-action="' + key + '"' + (disabled ? ' disabled' : '') + '><span>' + esc(label) + '</span>' +
+      '<span class="switch' + (on ? ' on' : '') + '"><span class="knob"></span></span></button>';
+  }
+
+  function renderToggles(root) {
+    var s = state.settings;
+    var box = $('toggles');
+    box.hidden = !s || notInstalled();
+    if (box.hidden) return;
+    var html = '';
+    if (s.bootStart !== null && s.bootStart !== undefined) html += toggle('toggle-boot', 'Start with the TV', s.bootStart, !root);
+    html += toggle('toggle-notify', 'Update notifications', s.notify, !root);
+    setHtml(box, html);
   }
 
   function renderActions() {
@@ -212,15 +233,15 @@
     else if (b === 'Stopped') html += button('connect', 'Connect', 'btn-primary', !w);
     else if (b === 'NeedsLogin') html += button('login', 'Log in', 'btn-primary', !w);
     if (state.status && state.status.exitNodeId) html += button('exit-stop', 'Stop using exit node', '', !w);
-    html += button('refresh', 'Refresh', '', state.busy);
-    if (state.settings && !notInstalled()) {
-      html += button('notify-toggle', 'Update notifications: ' + (state.settings.notify ? 'On' : 'Off'), '', !root);
-    }
+    // Secondary actions share one row.
+    var row = button('refresh', 'Refresh', '', state.busy);
     // Logged in = any state except NeedsLogin/NoState.
     if (b === 'Running' || b === 'Starting' || b === 'Stopped' || b === 'NeedsMachineAuth') {
-      html += button('logout', 'Log out', 'btn-danger', !w);
+      row += button('logout', 'Log out', 'btn-danger', !w);
     }
+    html += '<div class="actions-row">' + row + '</div>';
     setHtml($('actions'), html);
+    renderToggles(root);
 
     var err = $('error');
     err.hidden = !state.actionError;
@@ -517,10 +538,15 @@
       return refresh(true).then(function () { state.busy = false; render('refresh'); });
     },
     install: function () { return startJob(true); },
-    'notify-toggle': function () {
+    'toggle-notify': function () {
       var on = !(state.settings && state.settings.notify);
       return runAction(function () { return Luna.service('setSettings', { notify: on }); })
-        .then(function () { render('notify-toggle'); });
+        .then(function () { render('toggle-notify'); });
+    },
+    'toggle-boot': function () {
+      var on = !(state.settings && state.settings.bootStart);
+      return runAction(function () { return Luna.service('setSettings', { bootStart: on }); })
+        .then(function () { render('toggle-boot'); });
     },
     update: function () { return startJob(false); },
     'start-daemon': function () {

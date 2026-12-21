@@ -1,11 +1,11 @@
 {
   "id": "com.garmirfandel.tailscale",
-  "version": "0.4.4",
+  "version": "0.5.0",
   "vendor": "GarmirFandel",
   "type": "web",
   "main": "index.html",
   "title": "Tailscale Manager",
-  "appDescription": "Unofficial manager for Tailscale on rooted LG TVs: status, devices, exit node, login, install and updates.",
+  "appDescription": "Unofficial manager for Tailscale on rooted LG TVs: status, devices, exit node, login, install and updates. Not affiliated with Tailscale Inc. Tailscale is a registered trademark of Tailscale Inc.",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
   "bgColor": "#121212",

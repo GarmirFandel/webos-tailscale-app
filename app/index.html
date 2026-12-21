@@ -7,28 +7,34 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <img src="icon.png" alt="" class="brand-icon">
-      <h1>Tailscale Manager</h1>
-      <span id="app-version" class="app-version"></span>
-    </div>
-    <span id="topnote" class="topnote" hidden>Getting root access…</span>
-    <div id="state" class="state state-muted"><span class="state-dot"></span><span id="state-label">Loading…</span></div>
-  </header>
-
   <div id="banner" class="banner" hidden></div>
 
   <main class="layout">
     <section class="side">
-      <div class="card" id="self-card"></div>
+      <header class="col-head brand">
+        <img src="icon.png" alt="" class="brand-icon">
+        <h1>Tailscale Manager</h1>
+        <span id="app-version" class="app-version"></span>
+      </header>
+      <div class="card" id="self-card">
+        <div class="card-head">
+          <div id="self-title" class="card-title"></div>
+          <div id="state" class="state state-muted"><span class="state-dot"></span><span id="state-label">Loading…</span></div>
+        </div>
+        <div id="self-body"></div>
+      </div>
       <div class="actions" id="actions"></div>
+      <div class="card toggles" id="toggles" hidden></div>
       <p id="error" class="error" hidden></p>
     </section>
 
     <section class="peers">
-      <h2 class="section-title">Devices <span id="peer-count" class="muted"></span></h2>
+      <header class="col-head">
+        <h2 class="section-title">Devices <span id="peer-count" class="muted"></span></h2>
+        <span id="topnote" class="topnote" hidden>Getting root access…</span>
+      </header>
       <div id="peer-grid" class="peer-grid"></div>
+      <p class="legal">Unofficial app, not affiliated with Tailscale Inc. Tailscale is a registered trademark of Tailscale Inc.</p>
     </section>
   </main>
 

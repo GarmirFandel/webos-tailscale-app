@@ -44,7 +44,7 @@ const index = {
     category: 'utility',
     // The UI uses CSS grid (Chromium 57+), so webOS 5 or later.
     requirements: { webosRelease: '>=5.0' },
-    shortDescription: 'See and control Tailscale on a rooted TV, and keep it updated'
+    shortDescription: 'Unofficial: see and control Tailscale on a rooted TV, and keep it updated'
   }]
 };
 
