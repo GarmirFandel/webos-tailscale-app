@@ -343,14 +343,19 @@
 
   function accountCount() { return state.profiles ? state.profiles.profiles.length : 0; }
 
+  // Selected row: a check on the left; the others keep the same empty space.
+  function checkSlot(on) {
+    return '<span class="check-slot">' + (on ? icon('check', 'check') : '') + '</span>';
+  }
+
   function accountRow(p, w, isDefault) {
     var letter = (p.displayName || p.name || '?').charAt(0).toUpperCase();
     return '<button class="toggle account focusable" data-key="profile-' + esc(p.id) + '" data-action="profile" data-id="' +
-      esc(p.id) + '"' + (w || p.current ? '' : ' disabled') + (isDefault ? ' data-default' : '') + '><span class="avatar' +
+      esc(p.id) + '"' + (w || p.current ? '' : ' disabled') + (isDefault ? ' data-default' : '') + '>' + checkSlot(p.current) + '<span class="avatar' +
       (p.current ? ' current' : '') + '">' + esc(letter) +
       '</span><span class="toggle-text"><span class="toggle-label">' + esc(p.name) + '</span>' +
       (p.tailnet && p.tailnet !== p.name ? '<span class="toggle-desc">' + esc(p.tailnet) + '</span>' : '') +
-      '</span>' + (p.current ? icon('check', 'check') : '') + '</button>';
+      '</span></button>';
   }
 
   // After a logout, when other accounts are on the TV.
@@ -394,9 +399,9 @@
         var tags = (x.latest ? '<span class="tag tag-strong version-tag">Latest</span>' : '');
         return '<button class="toggle account focusable" data-key="version-' + esc(x.version) + '" data-action="pick-version" data-version="' +
           esc(x.version) + '"' + (root ? '' : ' disabled') + (cur || (!installed && i === 0) ? ' data-default' : '') +
-          '><span class="toggle-text"><span class="toggle-label">Tailscale ' + esc(x.version) + tags + '</span>' +
+          '>' + checkSlot(cur) + '<span class="toggle-text"><span class="toggle-label">Tailscale ' + esc(x.version) + tags + '</span>' +
           (x.date ? '<span class="toggle-desc">Released ' + esc(formatDate(x.date)) + '</span>' : '') +
-          '</span>' + (cur ? icon('check', 'check') : '') + '</button>';
+          '</span></button>';
       }).join('');
     }
     setHtml($('versions-list'), html);
