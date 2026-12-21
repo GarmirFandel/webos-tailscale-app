@@ -5,6 +5,7 @@
   "type": "web",
   "main": "index.html",
   "title": "Tailscale Manager",
+  "appDescription": "Unofficial manager for Tailscale on rooted LG TVs: status, devices, exit node, login, install and updates.",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
   "bgColor": "#121212",

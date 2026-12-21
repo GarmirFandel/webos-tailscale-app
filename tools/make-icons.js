@@ -1,4 +1,5 @@
 // Generates the app icons (app/icon.png 80x80, app/largeIcon.png 130x130)
+// and the Homebrew Channel catalog icon (assets/icon160.png)
 // without external dependencies: simple shapes rasterized with 4x4
 // supersampling and written as RGBA PNG.
 'use strict';
@@ -118,4 +119,7 @@ function render(size) {
 const appDir = path.join(__dirname, '..', 'app');
 fs.writeFileSync(path.join(appDir, 'icon.png'), render(80));
 fs.writeFileSync(path.join(appDir, 'largeIcon.png'), render(130));
-console.log('Icons written to app/icon.png and app/largeIcon.png');
+const assetsDir = path.join(__dirname, '..', 'assets');
+if (!fs.existsSync(assetsDir)) fs.mkdirSync(assetsDir);
+fs.writeFileSync(path.join(assetsDir, 'icon160.png'), render(160));
+console.log('Icons written to app/icon.png, app/largeIcon.png and assets/icon160.png');

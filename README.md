@@ -39,7 +39,27 @@ from your home network.
 
 ## Requirements
 
-- Rooted LG TV with [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel)
+- Rooted LG TV with [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel), webOS 5 or later (tested on webOS 6)
+
+## Install
+
+The app is published as a Homebrew Channel repository, so Homebrew Channel
+installs it and offers its updates:
+
+1. In Homebrew Channel open **Settings → Add repository** and enter
+   `https://raw.githubusercontent.com/GarmirFandel/webos-tailscale-app/hbchannel-repo/apps.json`.
+   Over SSH you can open that dialog with the address already filled in:
+
+   ```sh
+   luna-send -n 1 luna://com.webos.applicationManager/launch '{"id":"org.webosbrew.hbchannel","params":{"launchMode":"addRepository","url":"https://raw.githubusercontent.com/GarmirFandel/webos-tailscale-app/hbchannel-repo/apps.json"}}'
+   ```
+
+2. Install **Tailscale Manager** from the list and open it.
+3. Choose **Grant root access** (needed again after each update of the app).
+4. If Tailscale is not on the TV yet, choose **Install Tailscale**.
+
+Each release is also on the [releases page](https://github.com/GarmirFandel/webos-tailscale-app/releases)
+as an `.ipk` file.
 
 ## How it works
 
@@ -60,6 +80,11 @@ TV_HOST=root@<tv-ip> npm run deploy      # build, install over SSH, elevate
 ```
 
 `deploy` needs passwordless SSH (key) access to the TV as root.
+
+To release: set the same version in `app/appinfo.json`, `service/package.json`
+and `package.json`, commit, then push a tag `v<version>`. The Release workflow
+builds the IPK, publishes the GitHub release, and updates the Homebrew Channel
+index on the `hbchannel-repo` branch (`tools/gen-repo.js`).
 
 To work on the layout in a desktop browser, serve the `app/` folder (for example
 `python -m http.server` inside `app/`). Without the webOS bridge, `js/mock.js`
