@@ -127,3 +127,8 @@ so the start fails and the previous version is restored.
 
 The service runs on the TV's Node.js (v8.12 on webOS 6), so keep
 `service/` free of newer syntax and APIs.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled QR code generator
+(`app/js/vendor/qrcode.js`) is by Kazuhiko Arase, also under the MIT license.
