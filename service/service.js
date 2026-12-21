@@ -16,6 +16,7 @@ var http = require('http');
 var fs = require('fs');
 var pkg = require('./package.json');
 var updater = require('./updater');
+var checker = require('./checker');
 
 var service = new Service(pkg.name);
 
@@ -218,6 +219,27 @@ register('updateStatus', function () {
 register('startDaemon', function () {
   return updater.startDaemon();
 });
+
+// --- Background update check ---
+
+// Called hourly by the boot script; checks at most once a day and shows a
+// TV notification once per new version. {force:true} checks and notifies now;
+// {test:true} shows the notification even without an update.
+register('backgroundCheck', function (params) {
+  return checker.backgroundCheck(updater.checkUpdate, !!params.force, !!params.test);
+});
+
+register('getSettings', function () {
+  return checker.getSettings();
+});
+
+// {notify: bool}: turns the update notifications on or off.
+register('setSettings', function (params) {
+  if (process.getuid() !== 0) throw new Error('The service needs root access to change settings');
+  return checker.setSettings(params);
+});
+
+checker.ensureInstalled();
 
 // Keeps this service process alive (webos-service exits it after a few idle
 // seconds) until the returned function is called.

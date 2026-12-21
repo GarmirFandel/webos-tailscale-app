@@ -26,7 +26,9 @@
     update: null,
     updateAt: 0,
     // Install/update job from the service: { state, step, progress, error, version }
-    job: null
+    job: null,
+    // Service settings: { notify, lastCheck, scheduled }
+    settings: null
   };
   var pollTimer = null;
   var jobTimer = null;
@@ -202,6 +204,9 @@
     else if (b === 'NeedsLogin') html += button('login', 'Log in', 'btn-primary', !w);
     if (state.status && state.status.exitNodeId) html += button('exit-stop', 'Stop using exit node', '', !w);
     html += button('refresh', 'Refresh', '', state.busy);
+    if (state.settings && !notInstalled()) {
+      html += button('notify-toggle', 'Update notifications: ' + (state.settings.notify ? 'On' : 'Off'), '', !root);
+    }
     // Logged in = any state except NeedsLogin/NoState.
     if (b === 'Running' || b === 'Starting' || b === 'Stopped' || b === 'NeedsMachineAuth') {
       html += button('logout', 'Log out', 'btn-danger', !w);
@@ -396,6 +401,11 @@
       .catch(function (err) { state.info = null; state.actionError = 'Service error: ' + err.message; });
   }
 
+  function loadSettings() {
+    return Luna.service('getSettings').then(function (res) { state.settings = res; })
+      .catch(function () { state.settings = null; });
+  }
+
   function loadStatus() {
     return Luna.service('status').then(function (res) {
       state.status = res;
@@ -423,7 +433,7 @@
 
   function refresh(forceUpdateCheck) {
     clearTimeout(pollTimer);
-    var tasks = [loadInfo(), loadStatus()];
+    var tasks = [loadInfo(), loadStatus(), loadSettings()];
     if (forceUpdateCheck === true || updateDue()) tasks.push(loadUpdate(forceUpdateCheck === true));
     return Promise.all(tasks).then(function () {
       render();
@@ -498,6 +508,11 @@
       return refresh(true).then(function () { state.busy = false; render('refresh'); });
     },
     install: function () { return startJob(true); },
+    'notify-toggle': function () {
+      var on = !(state.settings && state.settings.notify);
+      return runAction(function () { return Luna.service('setSettings', { notify: on }); })
+        .then(function () { render('notify-toggle'); });
+    },
     update: function () { return startJob(false); },
     'start-daemon': function () {
       return runAction(function () { return Luna.service('startDaemon'); })
@@ -546,8 +561,25 @@
     }
   };
 
+  // Opened from the update notification: re-check and focus Update.
+  function handleLaunch(params) {
+    if (!params || params.action !== 'update') return;
+    if (state.overlay && !(state.overlay === 'update' && state.job && state.job.state === 'running')) {
+      state.overlay = null;
+    }
+    refresh(true).then(function () { render('update'); });
+  }
+
+  function parseLaunchParams() {
+    try { return JSON.parse((window.PalmSystem && PalmSystem.launchParams) || '{}'); } catch (e) { return {}; }
+  }
+
+  // The app was already running and got launched again (e.g. from a notification).
+  document.addEventListener('webOSRelaunch', function (e) { handleLaunch(e.detail || parseLaunchParams()); });
+
   // A job may still be running if the app was closed and reopened.
   refresh().then(function () {
+    handleLaunch(parseLaunchParams());
     return Luna.service('updateStatus').then(function (res) {
       if (res.job && res.job.state === 'running') pollJob();
     }).catch(function () {});

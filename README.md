@@ -4,12 +4,12 @@ An app for **rooted** LG webOS TVs to see and control
 [Tailscale](https://tailscale.com) from the couch: connection state,
 this TV's addresses, the devices in your tailnet with their details,
 connect/disconnect, log in/out (with a QR code), choosing an **exit node**,
-and installing or updating Tailscale itself.
+installing or updating Tailscale itself, and a TV notification when a new
+Tailscale version is out.
 
 > Unofficial project, not affiliated with Tailscale Inc. or LG.
 
-**Status: early prototype.** Planned next: a background check for new
-Tailscale versions with a TV notification.
+**Status: early prototype.**
 
 Tailscale is installed in `/media/developer/bin`, and `tailscaled` starts at
 boot from `/var/lib/webosbrew/init.d/tailscaled`: the same layout as the
@@ -19,6 +19,18 @@ official static builds from the stable track of `pkgs.tailscale.com`. Each
 download is checked against its published SHA-256, the new binaries must run
 before they replace the old ones, and if the new daemon does not start the
 previous version is restored.
+
+The service also installs `/var/lib/webosbrew/init.d/tailscale-manager`, a
+small boot script that asks the service every hour to check for updates. The
+service contacts `pkgs.tailscale.com` at most once a day and notifies each
+new version once, with a button that opens the app. Turn it off in the app
+("Update notifications"). After the app is uninstalled the loop stops, and the
+boot script deletes itself at the next boot. To show the notification now
+(for testing), run this on the TV:
+
+```sh
+luna-send -n 1 luna://com.garmirfandel.tailscale.service/backgroundCheck '{"test":true}'
+```
 
 Exit nodes work even though the TV kernel (4.4) lacks policy routing:
 `tailscaled` binds its own sockets to the physical interface. LAN access

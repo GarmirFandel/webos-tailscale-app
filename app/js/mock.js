@@ -14,6 +14,7 @@
   // ?mock=missing in the URL simulates a TV without Tailscale.
   var installed = /mock=missing/.test(location.search) ? null : '1.106.6';
   var jobStart = 0;
+  var notifyOn = true;
   var JOB_MS = 6000;
 
   function jobRunning() { return jobStart && Date.now() - jobStart < JOB_MS; }
@@ -62,6 +63,8 @@
         else if (method === 'setRunning') { running = params.running; resolve({ returnValue: true }); }
         else if (method === 'login') { loginStarted = true; resolve({ returnValue: true }); }
         else if (method === 'setExitNode') { exitNodeId = params.id; resolve({ returnValue: true }); }
+        else if (method === 'getSettings') resolve({ returnValue: true, notify: notifyOn, lastCheck: null, scheduled: true });
+        else if (method === 'setSettings') { notifyOn = params.notify; resolve({ returnValue: true, notify: notifyOn }); }
         else if (method === 'checkUpdate') resolve({
           returnValue: true, installed: installed, latest: '1.108.0', arch: 'arm64',
           updateAvailable: !!installed && installed !== '1.108.0'

@@ -114,7 +114,9 @@ h1, h2 { margin: 0; font-weight: 600; }
 .kv dd { margin: 0; word-break: break-all; }
 
 .actions { display: flex; flex-direction: column; }
-.actions > * + * { margin-top: 16px; }
+.actions > * + * { margin-top: 12px; }
+/* Up to six buttons must fit under the card. */
+.actions .btn { padding-top: 14px; padding-bottom: 14px; }
 
 .error { margin: 0; color: var(--bad); font-size: 22px; }
 
