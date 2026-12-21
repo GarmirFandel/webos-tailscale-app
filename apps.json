@@ -12,28 +12,28 @@
       "id": "com.garmirfandel.tailscale",
       "title": "Tailscale Manager",
       "iconUri": "https://raw.githubusercontent.com/GarmirFandel/webos-tailscale-app/main/assets/icon160.png",
-      "manifestUrl": "https://github.com/GarmirFandel/webos-tailscale-app/releases/download/v0.4.4/manifest.json",
+      "manifestUrl": "https://github.com/GarmirFandel/webos-tailscale-app/releases/download/v0.6.0/manifest.json",
       "manifest": {
         "id": "com.garmirfandel.tailscale",
-        "version": "0.4.4",
+        "version": "0.6.0",
         "type": "web",
         "title": "Tailscale Manager",
-        "appDescription": "Unofficial manager for Tailscale on rooted LG TVs: status, devices, exit node, login, install and updates.",
+        "appDescription": "Unofficial manager for Tailscale on rooted LG TVs: status, devices, exit node, login, install and updates. Not affiliated with Tailscale Inc. Tailscale is a registered trademark of Tailscale Inc.",
         "iconUri": "https://raw.githubusercontent.com/GarmirFandel/webos-tailscale-app/main/assets/icon160.png",
         "sourceUrl": "https://github.com/GarmirFandel/webos-tailscale-app",
         "rootRequired": true,
-        "ipkUrl": "https://github.com/GarmirFandel/webos-tailscale-app/releases/download/v0.4.4/com.garmirfandel.tailscale_0.4.4_all.ipk",
+        "ipkUrl": "https://github.com/GarmirFandel/webos-tailscale-app/releases/download/v0.6.0/com.garmirfandel.tailscale_0.6.0_all.ipk",
         "ipkHash": {
-          "sha256": "bfbfd97cd02ffe80471462de093583e166b1c21d42520d86217a81067025e204"
+          "sha256": "b14e4955ebeafed37548f9b22eea5f4f1361acadfc40bca4029945d4c9dfe174"
         },
-        "ipkSize": 29216
+        "ipkSize": 33760
       },
       "pool": "main",
       "category": "utility",
       "requirements": {
         "webosRelease": ">=5.0"
       },
-      "shortDescription": "See and control Tailscale on a rooted TV, and keep it updated"
+      "shortDescription": "Unofficial: see and control Tailscale on a rooted TV, and keep it updated"
     }
   ]
 }
