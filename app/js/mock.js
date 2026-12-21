@@ -9,6 +9,7 @@
 
   var running = true;
   var loggedOut = false;
+  var langSetting = 'auto';
   var exitNodeId = '';
   var loginStarted = false;
   // ?mock=missing in the URL simulates a TV without Tailscale.
@@ -26,7 +27,7 @@
   // ?mock=warn: a health warning and a key about to expire.
   var warn = /mock=warn/.test(location.search);
   // ?mock=appupdate: a newer Tailscale Manager in the repository.
-  var APP_VERSION = '1.0.0';
+  var APP_VERSION = '1.1.0';
   var appLatest = /mock=appupdate/.test(location.search) ? '1.1.0' : APP_VERSION;
   // ?mock=noroot simulates the service without root (as after an app update).
   var rooted = !/mock=noroot/.test(location.search);
@@ -38,9 +39,9 @@
     if (!jobStart) return { state: 'idle' };
     var t = (Date.now() - jobStart) / JOB_MS;
     var v = jobTarget;
-    if (t >= 1) { installed = v; return { state: 'done', step: 'Tailscale ' + v + ' is installed', version: v }; }
-    if (t < 0.6) return { state: 'running', step: 'Downloading Tailscale ' + v + '…', progress: t / 0.6, version: v };
-    return { state: 'running', step: t < 0.8 ? 'Verifying the download…' : 'Starting Tailscale…', progress: null, version: v };
+    if (t >= 1) { installed = v; return { state: 'done', stepT: ['Tailscale {v} is installed', { v: v }], version: v }; }
+    if (t < 0.6) return { state: 'running', stepT: ['Downloading Tailscale {v}…', { v: v }], progress: t / 0.6, version: v };
+    return { state: 'running', stepT: [t < 0.8 ? 'Verifying the download…' : 'Starting Tailscale…', {}], progress: null, version: v };
   }
 
   var ago = function (min) { return new Date(Date.now() - min * 60000).toISOString(); };
@@ -87,7 +88,9 @@
     var method = uri.split('/').pop();
     return new Promise(function (resolve) {
       setTimeout(function () {
-        if (method === 'getInfo') resolve({ returnValue: true, serviceVersion: APP_VERSION, uid: rooted ? 0 : 1000, elevated: rooted, daemonSocket: true });
+        if (method === 'getInfo') resolve({ returnValue: true, serviceVersion: APP_VERSION, uid: rooted ? 0 : 1000, elevated: rooted, daemonSocket: true,
+          // ?tv=de-DE: the TV's menu language.
+          tvLocale: (/[?&]tv=([\w-]+)/.exec(location.search) || [])[1] || 'en-GB' });
         else if (method === 'logout') {
           running = false; loggedOut = true; exitNodeId = ''; loginStarted = false;
           // Like tailscaled: logging out removes that account from the TV.
@@ -99,11 +102,12 @@
         else if (method === 'login') { loginStarted = true; resolve({ returnValue: true }); }
         else if (method === 'setExitNode') { setTimeout(function () { exitNodeId = params.id; }, 2000); resolve({ returnValue: true }); }
         else if (method === 'exec') { rooted = true; resolve({ returnValue: true }); }
-        else if (method === 'getSettings') resolve({ returnValue: true, notify: notifyOn, lastCheck: null, scheduled: true, bootStart: installed ? bootOn : null });
+        else if (method === 'getSettings') resolve({ returnValue: true, notify: notifyOn, lastCheck: null, scheduled: true, bootStart: installed ? bootOn : null, language: langSetting });
         else if (method === 'setSettings') {
+          if (params.language) langSetting = params.language;
           if (typeof params.notify === 'boolean') notifyOn = params.notify;
           if (typeof params.bootStart === 'boolean') bootOn = params.bootStart;
-          resolve({ returnValue: true, notify: notifyOn, bootStart: bootOn });
+          resolve({ returnValue: true, notify: notifyOn, bootStart: bootOn, language: langSetting });
         }
         else if (method === 'getName') resolve({ returnValue: true, name: '', current: selfName, suggested: 'lg-oled55c15la' });
         // Like the TV: the new name shows up a few seconds later.

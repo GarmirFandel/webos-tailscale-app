@@ -15,7 +15,7 @@
         <img src="icon.png" alt="" class="brand-icon">
         <h1>Tailscale Manager</h1>
         <span id="app-version" class="app-version"></span>
-        <button id="settings-btn" class="icon-btn focusable" data-key="settings" data-action="settings" aria-label="Settings"></button>
+        <button id="settings-btn" class="icon-btn focusable" data-key="settings" data-action="settings" aria-label="Settings" data-i18n-aria="Settings"></button>
       </header>
       <div class="card" id="self-card">
         <div class="card-head">
@@ -31,13 +31,13 @@
 
     <section class="peers">
       <header class="col-head">
-        <h2 class="section-title">Devices <span id="peer-count" class="muted"></span></h2>
-        <span id="topnote" class="topnote" hidden><span class="spinner"></span>Getting root access…</span>
+        <h2 class="section-title"><span data-i18n>Devices</span> <span id="peer-count" class="muted"></span></h2>
+        <span id="topnote" class="topnote" hidden><span class="spinner"></span><span data-i18n>Getting root access…</span></span>
         <div id="peer-filter" class="chips"></div>
       </header>
       <div id="peer-grid" class="peer-grid"></div>
       <div id="peers-off" class="peers-off" hidden></div>
-      <p class="legal">Unofficial app, not affiliated with Tailscale Inc. Tailscale is a registered trademark of Tailscale Inc.</p>
+      <p class="legal" data-i18n>Unofficial app, not affiliated with Tailscale Inc. Tailscale is a registered trademark of Tailscale Inc.</p>
     </section>
   </main>
 
@@ -59,9 +59,9 @@
   <div id="accounts-overlay" class="overlay" hidden>
     <div class="overlay-box overlay-wide">
       <div class="overlay-head">
-        <button class="head-btn focusable" data-key="accounts-back" data-action="close-overlay" data-icon="back" aria-label="Back"></button>
-        <h2>Accounts</h2>
-        <button class="head-btn head-close focusable" data-key="accounts-close" data-action="close-all" data-icon="close" aria-label="Close"></button>
+        <button class="head-btn focusable" data-key="accounts-back" data-action="close-overlay" data-icon="back" aria-label="Back" data-i18n-aria="Back"></button>
+        <h2 data-i18n>Accounts</h2>
+        <button class="head-btn head-close focusable" data-key="accounts-close" data-action="close-all" data-icon="close" aria-label="Close" data-i18n-aria="Close"></button>
       </div>
       <div id="accounts-list" class="toggles"></div>
       <div id="accounts-buttons" class="overlay-buttons"></div>
@@ -72,11 +72,11 @@
   <!-- After logging out, with other accounts on the TV -->
   <div id="switch-overlay" class="overlay" hidden>
     <div class="overlay-box overlay-wide">
-      <h2>Switch to another account?</h2>
+      <h2 data-i18n>Switch to another account?</h2>
       <p id="switch-text" class="muted"></p>
       <div id="switch-list" class="toggles"></div>
       <div class="overlay-buttons">
-        <button class="btn focusable" data-key="switch-none" data-action="close-all">Not now</button>
+        <button class="btn focusable" data-key="switch-none" data-action="close-all" data-i18n>Not now</button>
       </div>
     </div>
   </div>
@@ -85,17 +85,29 @@
   <div id="versions-overlay" class="overlay" hidden>
     <div class="overlay-box overlay-wide">
       <div class="overlay-head">
-        <button class="head-btn focusable" data-key="versions-back" data-action="close-overlay" data-icon="back" aria-label="Back"></button>
-        <h2>Tailscale version</h2>
-        <button class="head-btn head-close focusable" data-key="versions-close" data-action="close-all" data-icon="close" aria-label="Close"></button>
+        <button class="head-btn focusable" data-key="versions-back" data-action="close-overlay" data-icon="back" aria-label="Back" data-i18n-aria="Back"></button>
+        <h2 data-i18n>Tailscale version</h2>
+        <button class="head-btn head-close focusable" data-key="versions-close" data-action="close-all" data-icon="close" aria-label="Close" data-i18n-aria="Close"></button>
       </div>
       <div class="danger-box">
-        <b>For troubleshooting only.</b> Older versions miss security fixes and may not work properly;
-        Tailscale's servers can stop accepting them. Use one only if the latest version does not work on this TV,
-        and update again as soon as you can.
+        <b data-i18n>For troubleshooting only.</b>
+        <span data-i18n="Older versions miss security fixes and may not work properly; Tailscale's servers can stop accepting them. Use one only if the latest version does not work on this TV, and update again as soon as you can."></span>
       </div>
       <div id="versions-list" class="toggles"></div>
       <p id="versions-note" class="note"></p>
+    </div>
+  </div>
+
+  <!-- Language -->
+  <div id="language-overlay" class="overlay" hidden>
+    <div class="overlay-box overlay-wide">
+      <div class="overlay-head">
+        <button class="head-btn focusable" data-key="language-back" data-action="close-overlay" data-icon="back" aria-label="Back" data-i18n-aria="Back"></button>
+        <h2 data-i18n>Language</h2>
+        <button class="head-btn head-close focusable" data-key="language-close" data-action="close-all" data-icon="close" aria-label="Close" data-i18n-aria="Close"></button>
+      </div>
+      <div id="language-list" class="toggles language-list"></div>
+      <p class="note" data-i18n>The TV notifications of this app use this language too.</p>
     </div>
   </div>
 
@@ -115,10 +127,10 @@
       <p id="name-text" class="muted"></p>
       <input id="name-input" class="text-input focusable" data-key="name-input" type="text" maxlength="63"
              autocomplete="off" autocapitalize="off" spellcheck="false">
-      <p id="name-hint" class="muted small">Letters, digits and hyphens.</p>
+      <p id="name-hint" class="muted small" data-i18n>Letters, digits and hyphens.</p>
       <p id="name-error" class="error" hidden></p>
       <div class="overlay-buttons">
-        <button class="btn focusable" data-key="name-cancel" data-action="close-overlay">Cancel</button>
+        <button class="btn focusable" data-key="name-cancel" data-action="close-overlay" data-i18n>Cancel</button>
         <button id="name-save" class="btn btn-primary focusable" data-key="name-save" data-action="name-save" data-default></button>
       </div>
     </div>
@@ -128,8 +140,8 @@
   <div id="settings-overlay" class="overlay" hidden>
     <div class="overlay-box overlay-wide">
       <div class="overlay-head">
-        <h2>Settings</h2>
-        <button class="head-btn head-close focusable" data-key="settings-close" data-action="close-all" data-icon="close" aria-label="Close"></button>
+        <h2 data-i18n>Settings</h2>
+        <button class="head-btn head-close focusable" data-key="settings-close" data-action="close-all" data-icon="close" aria-label="Close" data-i18n-aria="Close"></button>
       </div>
       <div id="settings-toggles" class="toggles"></div>
       <div id="settings-buttons" class="overlay-buttons"></div>
@@ -140,13 +152,13 @@
   <!-- Login -->
   <div id="login-overlay" class="overlay" hidden>
     <div class="overlay-box">
-      <h2>Log in to Tailscale</h2>
-      <p class="muted">Scan the code with your phone, or open this address:</p>
+      <h2 data-i18n>Log in to Tailscale</h2>
+      <p class="muted" data-i18n>Scan the code with your phone, or open this address:</p>
       <div id="login-qr" class="qr"></div>
       <p id="login-url" class="login-url"></p>
-      <p class="muted small">This screen closes by itself once the login is complete.</p>
+      <p class="muted small" data-i18n>This screen closes by itself once the login is complete.</p>
       <div class="overlay-buttons">
-        <button class="btn focusable" data-key="login-close" data-action="close-overlay">Close</button>
+        <button class="btn focusable" data-key="login-close" data-action="close-overlay" data-i18n>Close</button>
       </div>
     </div>
   </div>
@@ -154,11 +166,11 @@
   <!-- Logout confirmation -->
   <div id="logout-overlay" class="overlay" hidden>
     <div class="overlay-box">
-      <h2>Log out of Tailscale?</h2>
-      <p class="muted">This TV leaves the tailnet until you log in again.</p>
+      <h2 data-i18n>Log out of Tailscale?</h2>
+      <p class="muted" data-i18n>This TV leaves the tailnet until you log in again.</p>
       <div class="overlay-buttons">
-        <button class="btn focusable" data-key="logout-cancel" data-action="close-overlay" data-default>Cancel</button>
-        <button class="btn btn-danger focusable" data-key="logout-confirm" data-action="logout-confirm">Log out</button>
+        <button class="btn focusable" data-key="logout-cancel" data-action="close-overlay" data-default data-i18n>Cancel</button>
+        <button class="btn btn-danger focusable" data-key="logout-confirm" data-action="logout-confirm" data-i18n>Log out</button>
       </div>
     </div>
   </div>
@@ -169,12 +181,20 @@
       <h2 id="update-title"></h2>
       <p id="update-step" class="muted"></p>
       <div id="update-progress" class="progress" hidden><div id="update-bar" class="progress-bar"></div></div>
-      <p id="update-note" class="muted small">Tailscale is offline for a few seconds while it restarts.</p>
+      <p id="update-note" class="muted small" data-i18n>Tailscale is offline for a few seconds while it restarts.</p>
       <div id="update-buttons" class="overlay-buttons"></div>
     </div>
   </div>
 
   <script src="js/vendor/qrcode.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/lang/it.js"></script>
+  <script src="js/lang/es.js"></script>
+  <script src="js/lang/fr.js"></script>
+  <script src="js/lang/de.js"></script>
+  <script src="js/lang/pt.js"></script>
+  <script src="js/lang/nl.js"></script>
+  <script src="js/lang/pl.js"></script>
   <script src="js/mock.js"></script>
   <script src="js/luna.js"></script>
   <script src="js/nav.js"></script>

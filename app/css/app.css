@@ -429,7 +429,8 @@ h1, h2 { margin: 0; font-weight: 600; }
 .overlay-wide .kv { grid-template-columns: 260px 1fr; row-gap: 16px; }
 .overlay-buttons { display: flex; justify-content: center; margin-top: 36px; }
 .overlay-wide .overlay-buttons { justify-content: flex-start; }
-.overlay-buttons .btn { text-align: center; min-width: 200px; white-space: nowrap; }
+/* Never shrink below the label (long translations): the short ones give way. */
+.overlay-buttons .btn { text-align: center; min-width: 170px; white-space: nowrap; flex-shrink: 0; }
 .overlay-buttons .btn + .btn { margin-left: 24px; }
 .detail-body { display: flex; align-items: flex-start; }
 .detail-main { flex: 1; min-width: 0; }

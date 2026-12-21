@@ -20,6 +20,7 @@ var updater = require('./updater');
 // Boot script link: create or migrate it once the service runs as root.
 try { updater.ensureInitScript(); } catch (e) { console.error('boot script: ' + e.message); }
 var checker = require('./checker');
+var i18n = require('./i18n');
 
 var service = new Service(pkg.name);
 
@@ -150,13 +151,17 @@ function register(name, handler) {
 // --- Methods ---
 
 // Not "info": webos-service reserves that name (it lists the methods).
+// tvLocale: the TV's menu language (e.g. 'it-IT'), for the app's language.
 register('getInfo', function () {
-  return {
-    serviceVersion: pkg.version,
-    uid: process.getuid(),
-    elevated: process.getuid() === 0,
-    daemonSocket: fs.existsSync(SOCKET_PATH)
-  };
+  return i18n.tvLocale().then(function (locale) {
+    return {
+      serviceVersion: pkg.version,
+      uid: process.getuid(),
+      elevated: process.getuid() === 0,
+      daemonSocket: fs.existsSync(SOCKET_PATH),
+      tvLocale: locale
+    };
+  });
 });
 
 register('status', function () {
@@ -379,6 +384,7 @@ register('getSettings', function () {
 });
 
 // {notify: bool} turns the update notifications on or off;
+// {language: 'auto' | 'it' | ...} is the language of the notifications;
 // {bootStart: bool} chooses whether Tailscale starts with the TV.
 register('setSettings', function (params) {
   if (process.getuid() !== 0) throw new Error('The service needs root access to change settings');

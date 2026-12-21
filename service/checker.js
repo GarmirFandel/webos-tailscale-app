@@ -18,6 +18,7 @@ var childProcess = require('child_process');
 var https = require('https');
 var urlLib = require('url');
 var pkg = require('./package.json');
+var i18n = require('./i18n');
 
 var APP_ID = 'com.github.garmirfandel.tailscale';
 var SERVICE_ID = APP_ID + '.service';
@@ -44,7 +45,8 @@ var CHECK_SCRIPT = require('path').join(__dirname, 'update-check.sh');
 
 // --- Settings (kept outside the app folder, which reinstalls replace) ---
 
-var DEFAULTS = { notify: true, lastCheck: null, notifiedVersion: null, appNotifiedVersion: null };
+// language: 'auto' (the TV's) or one of i18n.LANGS, chosen in the app.
+var DEFAULTS = { notify: true, lastCheck: null, notifiedVersion: null, appNotifiedVersion: null, language: 'auto' };
 
 function loadSettings() {
   var s = {};
@@ -151,38 +153,33 @@ function appUpdate(force) {
 
 // --- Notifications ---
 
-function notify(update) {
-  return createAlert({
-    sourceId: APP_ID,
-    // Short button labels: longer ones scroll inside the button.
-    message: '<b>Tailscale update available</b><br/>Tailscale ' + update.latest +
-      ' is available (this TV has ' + update.installed + '). Open Tailscale Manager to install it.',
-    buttons: [
-      {
-        label: 'Open',
-        onclick: 'luna://com.webos.applicationManager/launch',
-        params: { id: APP_ID, params: { action: 'update' } }
-      },
-      { label: 'Later' }
-    ]
+// In the language chosen in the app (the TV's by default). Short button
+// labels: longer ones scroll inside the button.
+function alertFor(title, text, vars, launch) {
+  return i18n.resolve(loadSettings().language).then(function (lang) {
+    var t = i18n.notifyTexts(lang);
+    return createAlert({
+      sourceId: APP_ID,
+      message: '<b>' + esc(t(title)) + '</b><br/>' + esc(t(text, vars)),
+      buttons: [
+        { label: t('open'), onclick: 'luna://com.webos.applicationManager/launch', params: launch },
+        { label: t('later') }
+      ]
+    });
   });
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; });
+}
+
+function notify(update) {
+  return alertFor('tsTitle', 'tsText', update, { id: APP_ID, params: { action: 'update' } });
 }
 
 // Homebrew Channel cannot be opened on a given app's page: it opens on its list.
 function notifyApp(update) {
-  return createAlert({
-    sourceId: APP_ID,
-    message: '<b>Tailscale Manager update available</b><br/>Version ' + update.latest +
-      ' is available (this TV has ' + update.installed + '). Open Homebrew Channel to install it.',
-    buttons: [
-      {
-        label: 'Open',
-        onclick: 'luna://com.webos.applicationManager/launch',
-        params: { id: HBCHANNEL_ID }
-      },
-      { label: 'Later' }
-    ]
-  });
+  return alertFor('appTitle', 'appText', update, { id: HBCHANNEL_ID });
 }
 
 function createAlert(params) {
@@ -249,12 +246,13 @@ function skipVersion(version) {
 
 function getSettings() {
   var s = loadSettings();
-  return { notify: s.notify, lastCheck: s.lastCheck, scheduled: loopRunning() };
+  return { notify: s.notify, lastCheck: s.lastCheck, scheduled: loopRunning(), language: s.language };
 }
 
 function setSettings(params) {
   var s = loadSettings();
   if (typeof params.notify === 'boolean') s.notify = params.notify;
+  if (params.language === 'auto' || i18n.LANGS.indexOf(params.language) >= 0) s.language = params.language;
   saveSettings(s);
   return getSettings();
 }

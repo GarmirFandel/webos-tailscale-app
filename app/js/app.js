@@ -72,12 +72,51 @@
   var UPDATE_RECHECK_MS = 30 * 60 * 1000;
 
   var $ = function (id) { return document.getElementById(id); };
+  var t = I18N.t;
+  var th = I18N.html;
 
   function loadPref(key, def) {
     try { return localStorage.getItem('tsm.' + key) || def; } catch (e) { return def; }
   }
   function savePref(key, value) {
     try { localStorage.setItem('tsm.' + key, value); } catch (e) { /* not kept */ }
+  }
+
+  // --- Language: 'auto' (the TV's menu language) or a code of I18N.NAMES.
+  // Kept by the app (it works without root) and copied to the service, for
+  // the notifications. ---
+
+  function languageChoice() {
+    return loadPref('lang', '') || (state.settings && state.settings.language) || 'auto';
+  }
+
+  function tvLanguage() {
+    return (state.info && state.info.tvLocale) || navigator.language || 'en';
+  }
+
+  // Returns true when the language changed.
+  function applyLanguage() {
+    var c = languageChoice();
+    // Until the service tells the TV's language: the one used last time.
+    var code = c !== 'auto' ? c : state.info && state.info.tvLocale ? state.info.tvLocale : loadPref('lastLang', '') || tvLanguage();
+    var changed = I18N.set(code);
+    if (changed) savePref('lastLang', I18N.lang);
+    return changed;
+  }
+
+  // The service keeps its own copy (it writes the notifications).
+  var languageSynced = false;
+  function syncLanguage() {
+    var mine = loadPref('lang', '');
+    var s = state.settings;
+    if (!s || !s.language) return;
+    // First launch after a reinstall: take the service's choice back.
+    if (!mine) { if (s.language !== 'auto') savePref('lang', s.language); return; }
+    if (mine !== s.language && isRoot() && !languageSynced) {
+      languageSynced = true;
+      Luna.service('setSettings', { language: mine }).then(function (res) { state.settings = res; })
+        .catch(function () { languageSynced = false; });
+    }
   }
 
   // --- Icons: 24x24 line drawings made of straight lines and circle arcs
@@ -142,18 +181,18 @@
   function timeAgo(iso) {
     if (!iso) return '';
     var sec = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-    if (sec < 90) return 'just now';
+    if (sec < 90) return t('just now');
     var min = sec / 60;
-    if (min < 60) return Math.round(min) + ' min ago';
+    if (min < 60) return t('{n} min ago', { n: Math.round(min) });
     var h = min / 60;
-    if (h < 36) return Math.round(h) + ' h ago';
-    return Math.round(h / 24) + ' days ago';
+    if (h < 36) return t('{n} h ago', { n: Math.round(h) });
+    return t('{n} days ago', { n: Math.round(h / 24) });
   }
 
   function formatDate(iso) {
     if (!iso) return '';
     var d = new Date(iso);
-    return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' });
+    return isNaN(d) ? '' : d.toLocaleDateString(I18N.lang === 'en' ? 'en-GB' : I18N.lang, { year: 'numeric', month: 'short', day: 'numeric' });
   }
 
   function formatBytes(n) {
@@ -168,8 +207,8 @@
 
   function connectionText(p) {
     if (!p.online) return '—';
-    if (p.curAddr) return 'Direct (' + p.curAddr + ')';
-    if (p.relay) return 'Relayed via DERP ' + p.relay.toUpperCase();
+    if (p.curAddr) return t('Direct ({addr})', { addr: p.curAddr });
+    if (p.relay) return t('Relayed via DERP {r}', { r: p.relay.toUpperCase() });
     return '—';
   }
 
@@ -236,7 +275,7 @@
     var v = (u && u.installed) || (state.status && (state.status.version || '').split('-')[0]) || '';
     if (!v) return '—';
     if (!u || u.error) return v;
-    return u.updateAvailable ? v + ' · ' + u.latest + ' available' : v + ' · up to date';
+    return u.updateAvailable ? t('{v} · {latest} available', { v: v, latest: u.latest }) : t('{v} · up to date', { v: v });
   }
 
   // --- Rendering ---
@@ -256,12 +295,12 @@
   // Any other state: a plain label.
   function renderState() {
     var label, cls;
-    if (notInstalled()) { label = 'Not installed'; cls = 'state-muted'; }
-    else if (state.statusError) { label = 'Not running'; cls = 'state-bad'; }
-    else if (!state.status) { label = 'Loading…'; cls = 'state-muted'; }
+    if (notInstalled()) { label = t('Not installed'); cls = 'state-muted'; }
+    else if (state.statusError) { label = t('Not running'); cls = 'state-bad'; }
+    else if (!state.status) { label = t('Loading…'); cls = 'state-muted'; }
     else {
       var s = STATES[backend()] || [backend(), 'state-muted'];
-      label = s[0]; cls = s[1];
+      label = t(s[0]); cls = s[1];
     }
     var b = state.statusError ? null : backend();
     var html;
@@ -289,8 +328,8 @@
     if (noRoot && !state.elevating) {
       banner.hidden = false;
       setHtml(banner,
-        '<span>The service has no root access, so Tailscale can only be viewed, not controlled.</span>' +
-        button('elevate', 'Grant root access', 'btn-primary'));
+        '<span>' + esc(t('The service has no root access, so Tailscale can only be viewed, not controlled.')) + '</span>' +
+        button('elevate', t('Grant root access'), 'btn-primary'));
     } else {
       banner.hidden = true;
     }
@@ -300,26 +339,25 @@
     var st = state.status;
     var title, html;
     if (notInstalled()) {
-      title = '<h2>Not installed</h2>';
-      html = '<p class="muted">Install the latest stable version of Tailscale from pkgs.tailscale.com. ' +
-        'It starts automatically with the TV.</p>';
+      title = '<h2>' + esc(t('Not installed')) + '</h2>';
+      html = '<p class="muted">' + esc(t('Install the latest stable version of Tailscale from pkgs.tailscale.com. It starts automatically with the TV.')) + '</p>';
     } else if (state.statusError) {
       title = '<h2>Tailscale</h2>';
-      html = '<p class="muted">' + esc(state.statusError) + '</p>' + kvList([['Version', versionText()]]);
+      html = '<p class="muted">' + esc(state.statusError) + '</p>' + kvList([[t('Version'), versionText()]]);
     } else if (!st || !st.self) {
       title = '<h2>…</h2>';
       html = '';
     } else {
       var self = st.self;
       var exit = findPeer(st.exitNodeId);
-      title = '<h2>' + esc(self.hostName) + '</h2><div class="subtitle">This TV</div>';
+      title = '<h2>' + esc(self.hostName) + '</h2><div class="subtitle">' + esc(t('This TV')) + '</div>';
       html = kvList([
         ['IPv4', ipv4(self) || '—', true],
         ['IPv6', ipv6(self) || '—', true],
-        ['DNS name', self.dnsName || '—'],
-        ['Tailnet', st.tailnet.name || '—'],
-        ['Exit node', exit ? exit.hostName + (exit.mullvad && exit.location ? ' (' + exit.location + ')' : '') : 'None'],
-        ['Version', versionText()]
+        [t('DNS name'), self.dnsName || '—'],
+        [t('Tailnet'), st.tailnet.name || '—'],
+        [t('Exit node'), exit ? exit.hostName + (exit.mullvad && exit.location ? ' (' + exit.location + ')' : '') : t('None')],
+        [t('Version'), versionText()]
       ]);
     }
     setHtml($('self-title'), title);
@@ -329,10 +367,10 @@
     if (st && st.self && !state.statusError && !notInstalled()) {
       if (st.self.keyExpiry) {
         var days = daysUntil(st.self.keyExpiry);
-        if (days < 0) warnings.push('The key of this TV has expired: log in again to reconnect.');
+        if (days < 0) warnings.push(t('The key of this TV has expired: log in again to reconnect.'));
+        else if (days < 1) warnings.push(t('The key of this TV expires today. Renew it, or turn off key expiry for this TV in the Tailscale admin console.'));
         else if (days < KEY_EXPIRY_WARN_DAYS) {
-          warnings.push('The key of this TV expires ' + (days < 1 ? 'today' : 'in ' + Math.ceil(days) + ' days') +
-            '. Renew it, or turn off key expiry for this TV in the Tailscale admin console.');
+          warnings.push(t('The key of this TV expires in {n} days. Renew it, or turn off key expiry for this TV in the Tailscale admin console.', { n: Math.ceil(days) }));
         }
       }
       (st.health || []).filter(function (h) { return !WEBOS_HEALTH.test(h); })
@@ -354,7 +392,7 @@
   function updateText(installed, u) {
     if (!installed) return '—';
     if (!u || u.error || !u.latest) return installed;
-    return u.updateAvailable ? installed + ' · ' + u.latest + ' available' : installed + ' · up to date';
+    return u.updateAvailable ? t('{v} · {latest} available', { v: installed, latest: u.latest }) : t('{v} · up to date', { v: installed });
   }
 
   function appVersion() {
@@ -393,8 +431,9 @@
     var others = state.profiles ? state.profiles.profiles.filter(function (p) {
       return !p.current && p.id !== state.loggedOutId;
     }) : [];
-    $('switch-text').textContent = 'You logged out of ' + (state.loggedOutName || 'your account') +
-      '. Use another account on this TV, or log in later.';
+    $('switch-text').textContent = state.loggedOutName
+      ? t('You logged out of {name}. Use another account on this TV, or log in later.', { name: state.loggedOutName })
+      : t('You logged out. Use another account on this TV, or log in later.');
     setHtml($('switch-list'), others.map(function (p, i) { return accountRow(p, w, i === 0); }).join(''));
   }
 
@@ -404,13 +443,13 @@
     var list = state.profiles ? state.profiles.profiles : [];
     setHtml($('accounts-list'), list.length ? list.map(function (p, i) {
       return accountRow(p, w, p.current || (!currentProfile() && i === 0));
-    }).join('') : '<p class="note">No account on this TV yet.</p>');
+    }).join('') : '<p class="note">' + esc(t('No account on this TV yet.')) + '</p>');
 
-    var buttons = button('add-account', 'Add another account', '', !w);
-    if (loggedIn()) buttons += button('reauth', 'Reauthenticate', '', !w) + button('logout', 'Log out', 'btn-danger', !w);
+    var buttons = button('add-account', t('Add another account'), '', !w);
+    if (loggedIn()) buttons += button('reauth', t('Reauthenticate'), '', !w) + button('logout', t('Log out'), 'btn-danger', !w);
     setHtml($('accounts-buttons'), buttons);
     $('accounts-note').textContent = state.actionError ||
-      (list.length > 1 ? 'Switching takes a few seconds; each account keeps its own settings, exit node included.' : '');
+      (list.length > 1 ? t('Switching takes a few seconds; each account keeps its own settings, exit node included.') : '');
   }
 
   function renderVersions() {
@@ -418,22 +457,36 @@
     var v = state.versions;
     var root = isRoot() && !state.busy;
     var html = '';
-    if (!v || v.loading) html = '<p class="note">' + spinner() + 'Loading the versions…</p>';
-    else if (v.error) html = '<p class="note">Cannot load the versions: ' + esc(v.error) + '</p>';
+    if (!v || v.loading) html = '<p class="note">' + spinner() + esc(t('Loading the versions…')) + '</p>';
+    else if (v.error) html = '<p class="note">' + esc(t('Cannot load the versions: {e}', { e: v.error })) + '</p>';
     else {
       var installed = (state.update && state.update.installed) || v.installed;
       html = v.versions.map(function (x, i) {
         var cur = x.version === installed;
-        var tags = (x.latest ? '<span class="tag tag-strong version-tag">Latest</span>' : '');
+        var tags = (x.latest ? '<span class="tag tag-strong version-tag">' + esc(t('Latest')) + '</span>' : '');
         return '<button class="toggle account focusable" data-key="version-' + esc(x.version) + '" data-action="pick-version" data-version="' +
           esc(x.version) + '"' + (root ? '' : ' disabled') + (cur || (!installed && i === 0) ? ' data-default' : '') +
           '>' + checkSlot(cur) + '<span class="toggle-text"><span class="toggle-label">Tailscale ' + esc(x.version) + tags + '</span>' +
-          (x.date ? '<span class="toggle-desc">Released ' + esc(formatDate(x.date)) + '</span>' : '') +
+          (x.date ? '<span class="toggle-desc">' + esc(t('Released {date}', { date: formatDate(x.date) })) + '</span>' : '') +
           '</span></button>';
       }).join('');
     }
     setHtml($('versions-list'), html);
-    $('versions-note').textContent = state.actionError || 'The latest patch of each recent stable version, from pkgs.tailscale.com.';
+    $('versions-note').textContent = state.actionError || t('The latest patch of each recent stable version, from pkgs.tailscale.com.');
+  }
+
+  function renderLanguage() {
+    if (state.overlay !== 'language') return;
+    var choice = languageChoice();
+    var rows = ['auto'].concat(I18N.codes()).map(function (c) {
+      var on = c === choice;
+      var label = c === 'auto' ? I18N.t('Same as the TV') : I18N.NAMES[c];
+      var desc = c === 'auto' ? I18N.NAMES[I18N.pick(tvLanguage())] : '';
+      return '<button class="toggle account focusable" data-key="lang-' + c + '" data-action="pick-language" data-lang="' + c + '"' +
+        (on ? ' data-default' : '') + '>' + checkSlot(on) + '<span class="toggle-text"><span class="toggle-label">' + esc(label) +
+        '</span>' + (desc ? '<span class="toggle-desc">' + esc(desc) + '</span>' : '') + '</span></button>';
+    });
+    setHtml($('language-list'), rows.join(''));
   }
 
   function renderVersionConfirm() {
@@ -441,15 +494,13 @@
     var v = state.pickVersion;
     var latest = state.versions && state.versions.latest;
     var older = latest && v !== latest;
-    $('version-confirm-title').textContent = 'Install Tailscale ' + v + '?';
+    $('version-confirm-title').textContent = t('Install Tailscale {v}?', { v: v });
     $('version-confirm-text').textContent = older
-      ? 'This replaces the installed version with an older one, without the security fixes of ' + latest +
-        '. Tailscale is offline for a few seconds; if ' + v + ' does not start, the current version is restored. ' +
-        'You will not be notified about ' + latest + ' again, only about newer versions.'
-      : 'Tailscale is offline for a few seconds while it restarts.';
+      ? t('This replaces the installed version with an older one, without the security fixes of {latest}. Tailscale is offline for a few seconds; if {v} does not start, the current version is restored. You will not be notified about {latest} again, only about newer versions.', { v: v, latest: latest })
+      : t('Tailscale is offline for a few seconds while it restarts.');
     setHtml($('version-confirm-buttons'),
-      button('close-overlay', 'Cancel', '', false, ' data-default') +
-      button('install-version', 'Install ' + v, older ? 'btn-danger' : 'btn-primary'));
+      button('close-overlay', t('Cancel'), '', false, ' data-default') +
+      button('install-version', t('Install {v}', { v: v }), older ? 'btn-danger' : 'btn-primary'));
   }
 
   function renderSettings() {
@@ -461,38 +512,41 @@
     if (!notInstalled() && !state.statusError) {
       var cur = currentProfile();
       html += '<button class="toggle focusable" data-key="accounts" data-action="accounts" data-default><span class="toggle-text">' +
-        '<span class="toggle-label">Accounts</span><span class="toggle-desc">' +
-        esc(cur ? cur.name + (accountCount() > 1 ? ' · ' + accountCount() + ' accounts on this TV' : '') : 'Not logged in') +
+        '<span class="toggle-label">' + esc(t('Accounts')) + '</span><span class="toggle-desc">' +
+        esc(cur ? (accountCount() > 1 ? t('{name} · {n} accounts on this TV', { name: cur.name, n: accountCount() }) : cur.name) : t('Not logged in')) +
         '</span></span>' + icon('chevron', 'chevron') + '</button>';
     }
     if (state.status && state.status.self && !state.statusError && loggedIn()) {
       html += '<button class="toggle focusable" data-key="device-name" data-action="rename"><span class="toggle-text">' +
-        '<span class="toggle-label">Device name</span><span class="toggle-desc">' + esc(state.status.self.hostName) +
-        ' · the name of this TV in the tailnet</span></span>' + icon('chevron', 'chevron') + '</button>';
+        '<span class="toggle-label">' + esc(t('Device name')) + '</span><span class="toggle-desc">' +
+        esc(t('{name} · the name of this TV in the tailnet', { name: state.status.self.hostName })) + '</span></span>' + icon('chevron', 'chevron') + '</button>';
     }
     if (!notInstalled() && state.update && state.update.installed) {
       html += '<button class="toggle focusable" data-key="versions" data-action="versions"><span class="toggle-text">' +
-        '<span class="toggle-label">Tailscale version</span><span class="toggle-desc">' +
-        esc(state.update.installed) + ' installed · choose another version</span></span>' + icon('chevron', 'chevron') + '</button>';
+        '<span class="toggle-label">' + esc(t('Tailscale version')) + '</span><span class="toggle-desc">' +
+        esc(t('{v} installed · choose another version', { v: state.update.installed })) + '</span></span>' + icon('chevron', 'chevron') + '</button>';
     }
     if (s.bootStart !== null && s.bootStart !== undefined) {
-      html += toggle('toggle-boot', 'Start with the TV', 'Tailscale starts by itself when the TV turns on.', s.bootStart, !root);
+      html += toggle('toggle-boot', t('Start with the TV'), t('Tailscale starts by itself when the TV turns on.'), s.bootStart, !root);
     }
-    html += toggle('toggle-notify', 'Update notifications',
-      'A TV notification when Tailscale or this app has a new version.', s.notify, !root);
+    html += toggle('toggle-notify', t('Update notifications'),
+      t('A TV notification when Tailscale or this app has a new version.'), s.notify, !root);
+    html += '<button class="toggle focusable" data-key="language" data-action="language"><span class="toggle-text">' +
+      '<span class="toggle-label">' + esc(t('Language')) + '</span><span class="toggle-desc">' +
+      esc(languageChoice() === 'auto' ? t('Same as the TV ({lang})', { lang: I18N.NAMES[I18N.lang] }) : I18N.NAMES[I18N.lang]) +
+      '</span></span>' + icon('chevron', 'chevron') + '</button>';
     setHtml($('settings-toggles'), html);
 
-    var buttons = button('check-updates', 'Check for updates', '', state.busy);
+    var buttons = button('check-updates', t('Check for updates'), '', state.busy);
     if (state.app && state.app.updateAvailable) buttons += button('open-hbc', 'Homebrew Channel');
     setHtml($('settings-buttons'), buttons);
 
     var installed = state.update && state.update.installed;
     setHtml($('settings-info'), (state.actionError ? '<p class="error">' + esc(state.actionError) + '</p>' : '') + kvList([
       ['Tailscale Manager', updateText(appVersion(), state.app)],
-      ['Tailscale', notInstalled() ? 'Not installed' : updateText(installed, state.update)],
-      ['Last check', s.lastCheck ? timeAgo(s.lastCheck) : 'Never']
-    ]) + '<p class="legal">Unofficial app, not affiliated with Tailscale Inc. ' +
-      'Tailscale is a registered trademark of Tailscale Inc.</p>');
+      ['Tailscale', notInstalled() ? t('Not installed') : updateText(installed, state.update)],
+      [t('Last check'), s.lastCheck ? timeAgo(s.lastCheck) : t('Never')]
+    ]) + '<p class="legal">' + esc(t('Unofficial app, not affiliated with Tailscale Inc. Tailscale is a registered trademark of Tailscale Inc.')) + '</p>');
   }
 
   function renderActions() {
@@ -500,17 +554,17 @@
     var b = state.statusError ? null : backend();
     var root = isRoot() && !state.busy;
     var html = '';
-    if (notInstalled()) html += button('install', 'Install Tailscale', 'btn-primary', !root);
+    if (notInstalled()) html += button('install', t('Install Tailscale'), 'btn-primary', !root);
     else if (state.statusError && state.update && state.update.installed &&
              !(state.job && state.job.state === 'running')) {
-      html += button('start-daemon', 'Start Tailscale', 'btn-primary', !root);
+      html += button('start-daemon', t('Start Tailscale'), 'btn-primary', !root);
     }
     if (state.update && state.update.updateAvailable) {
-      html += button('update', 'Update to ' + state.update.latest, 'btn-primary', !root);
+      html += button('update', t('Update to {v}', { v: state.update.latest }), 'btn-primary', !root);
     }
-    if (state.status && !state.statusError && state.status.exitNodeId) html += button('exit-stop', 'Stop using exit node', '', !w);
+    if (state.status && !state.statusError && state.status.exitNodeId) html += button('exit-stop', t('Stop using exit node'), '', !w);
     if (state.app && state.app.updateAvailable) {
-      html += button('open-hbc', 'Get Tailscale Manager ' + state.app.latest);
+      html += button('open-hbc', t('Get Tailscale Manager {v}', { v: state.app.latest }));
     }
     setHtml($('actions'), html);
 
@@ -522,10 +576,10 @@
 
   function peerTags(p) {
     var tags = [];
-    if (p.exitNode) tags.push(['Exit node · in use', true]);
-    else if (p.exitNodeOption) tags.push(['Exit node', false]);
+    if (p.exitNode) tags.push([t('Exit node · in use'), true]);
+    else if (p.exitNodeOption) tags.push([t('Exit node'), false]);
     // Connection type, known only while traffic flows.
-    if (p.online && p.active) tags.push([p.curAddr ? 'Direct' : 'Relay' + (p.relay ? ' · ' + p.relay.toUpperCase() : ''), false]);
+    if (p.online && p.active) tags.push([p.curAddr ? t('Direct') : t('Relay') + (p.relay ? ' · ' + p.relay.toUpperCase() : ''), false]);
     (p.tags || []).forEach(function (t) { tags.push([t.replace(/^tag:/, ''), false]); });
     return tags;
   }
@@ -549,14 +603,16 @@
     var w = canWrite();
     var tailnet = state.status && state.status.tailnet ? state.status.tailnet.name : '';
     setHtml($('peers-off'), b === 'NeedsMachineAuth'
-      ? icon('login', 'big-icon') + '<h2>Waiting for approval</h2><p>Approve this TV in the Tailscale admin console ' +
-        '(Machines page). It connects by itself once approved.</p>'
+      ? icon('login', 'big-icon') + '<h2>' + esc(t('Waiting for approval')) + '</h2><p>' +
+        esc(t('Approve this TV in the Tailscale admin console (Machines page). It connects by itself once approved.')) + '</p>'
       : b === 'Stopped'
-      ? icon('power', 'big-icon') + '<h2>Not connected</h2><p>Connect again to talk to the other devices in ' +
-        (tailnet ? 'the <b>' + esc(tailnet) + '</b> tailnet' : 'your tailnet') + '.</p>' +
-        button('connect', 'Connect', 'btn-primary', !w)
-      : icon('login', 'big-icon') + '<h2>Log in to Tailscale</h2><p>Log in with your phone to add this TV to your tailnet.</p>' +
-        button('login', 'Log in', 'btn-primary', !w));
+      ? icon('power', 'big-icon') + '<h2>' + esc(t('Not connected')) + '</h2><p>' +
+        (tailnet ? th('Connect again to talk to the other devices in the {tailnet} tailnet.', { tailnet: '<b>' + esc(tailnet) + '</b>' })
+          : esc(t('Connect again to talk to the other devices in your tailnet.'))) + '</p>' +
+        button('connect', t('Connect'), 'btn-primary', !w)
+      : icon('login', 'big-icon') + '<h2>' + esc(t('Log in to Tailscale')) + '</h2><p>' +
+        esc(t('Log in with your phone to add this TV to your tailnet.')) + '</p>' +
+        button('login', t('Log in'), 'btn-primary', !w));
     return true;
   }
 
@@ -570,15 +626,15 @@
     });
     var peers = everyone.filter(function (p) { return !p.mullvad; });
     var online = peers.filter(function (p) { return p.online; }).length;
-    $('peer-count').textContent = peers.length ? '· ' + online + ' of ' + peers.length + ' online' : '';
+    $('peer-count').textContent = peers.length ? '· ' + t('{online} of {total} online', { online: online, total: peers.length }) : '';
 
     var f = state.peerFilter;
     if (f === 'mullvad' && !mullvad.length) f = 'all';
-    var chips = [['all', 'All'], ['online', 'Online'], ['exit', 'Exit nodes']];
+    var chips = [['all', t('All')], ['online', t('Online')], ['exit', t('Exit nodes')]];
     if (mullvad.length) chips.push(['mullvad', 'Mullvad · ' + mullvad.length]);
     setHtml($('peer-filter'), everyone.length ? chips.map(function (c) {
       return '<button class="chip focusable' + (f === c[0] ? ' selected' : '') + '" data-key="filter-' + c[0] +
-        '" data-action="filter" data-filter="' + c[0] + '">' + c[1] + '</button>';
+        '" data-action="filter" data-filter="' + c[0] + '">' + esc(c[1]) + '</button>';
     }).join('') : '');
     var shown = f === 'mullvad' ? mullvad : peers.filter(function (p) {
       return f === 'online' ? p.online : f === 'exit' ? p.exitNodeOption : true;
@@ -586,9 +642,9 @@
 
     var html;
     if (!everyone.length) {
-      html = '<p class="empty">' + (st ? 'No other devices in this tailnet.' : '') + '</p>';
+      html = '<p class="empty">' + (st ? esc(t('No other devices in this tailnet.')) : '') + '</p>';
     } else if (!shown.length) {
-      html = '<p class="empty">' + (f === 'online' ? 'No device is online.' : 'No device offers itself as exit node.') + '</p>';
+      html = '<p class="empty">' + esc(f === 'online' ? t('No device is online.') : t('No device offers itself as exit node.')) + '</p>';
     } else {
       html = shown.map(function (p) {
         return '<button class="peer focusable' + (p.online ? '' : ' offline') + '" data-key="peer-' + esc(p.id) +
@@ -596,7 +652,7 @@
           '<span class="peer-head"><span class="dot' + (p.online ? ' on' : '') + '"></span>' +
           '<span class="peer-name">' + esc(p.hostName) + '</span></span>' +
           '<span class="peer-meta"><span class="mono">' + esc(ipv4(p)) + '</span><br>' + esc((p.mullvad && p.location) || p.os || '?') + ' · ' +
-          (p.online ? 'Online' : 'Last seen ' + esc(timeAgo(p.lastSeen) || 'never')) + '</span>' +
+          esc(p.online ? t('Online') : t('Last seen {when}', { when: timeAgo(p.lastSeen) || t('never') })) + '</span>' +
           renderTags(peerTags(p)) +
           '</button>';
       }).join('');
@@ -610,27 +666,26 @@
 
     if (!p) return;
     var routes = (p.routes || []).filter(function (r) { return r !== '0.0.0.0/0' && r !== '::/0'; });
-    var expiry = p.keyExpiry ? formatDate(p.keyExpiry) : 'Never';
+    var expiry = p.keyExpiry ? formatDate(p.keyExpiry) : t('Never');
     setHtml($('peer-detail'),
       '<div class="detail-head"><span class="dot' + (p.online ? ' on' : '') + '"></span><h2>' + esc(p.hostName) + '</h2>' +
-      (p.exitNode ? '<span class="tag tag-strong">Exit node · in use</span>' : '') + '</div>' +
+      (p.exitNode ? '<span class="tag tag-strong">' + esc(t('Exit node · in use')) + '</span>' : '') + '</div>' +
       kvList([
-        ['Status', p.online ? 'Online' : 'Offline · last seen ' + (timeAgo(p.lastSeen) || 'never')],
+        [t('Status'), p.online ? t('Online') : t('Offline · last seen {when}', { when: timeAgo(p.lastSeen) || t('never') })],
         ['IPv4', ipv4(p) || '—', true],
         ['IPv6', ipv6(p) || '—', true],
-        ['DNS name', p.dnsName || '—'],
-        p.location ? ['Location', p.location] : null,
-        ['OS', p.os || '—'],
-        ['Connection', connectionText(p)],
-        (p.rxBytes || p.txBytes) ? ['Traffic', '↓ ' + formatBytes(p.rxBytes) + ' · ↑ ' + formatBytes(p.txBytes)] : null,
-        routes.length ? ['Subnet routes', routes.join(', '), true] : null,
-        p.tags && p.tags.length ? ['Tags', p.tags.join(', ')] : null,
-        ['Key expiry', expiry],
-        p.created ? ['Added', formatDate(p.created)] : null
+        [t('DNS name'), p.dnsName || '—'],
+        p.location ? [t('Location'), p.location] : null,
+        [t('OS'), p.os || '—'],
+        [t('Connection'), connectionText(p)],
+        (p.rxBytes || p.txBytes) ? [t('Traffic'), '↓ ' + formatBytes(p.rxBytes) + ' · ↑ ' + formatBytes(p.txBytes)] : null,
+        routes.length ? [t('Subnet routes'), routes.join(', '), true] : null,
+        p.tags && p.tags.length ? [t('Tags'), p.tags.join(', ')] : null,
+        [t('Key expiry'), expiry],
+        p.created ? [t('Added'), formatDate(p.created)] : null
       ]) +
       (p.exitNodeOption && !p.exitNode
-        ? '<p class="note">As exit node, all internet traffic from this TV goes through ' + esc(p.hostName) +
-          '. Devices on your home network can still reach the TV.</p>'
+        ? '<p class="note">' + esc(t('As exit node, all internet traffic from this TV goes through {name}. Devices on your home network can still reach the TV.', { name: p.hostName })) + '</p>'
         : '') + pingLine(p));
 
     var ip = ipv4(p) || ipv6(p);
@@ -643,23 +698,24 @@
     var w = canWrite();
     var pinging = state.ping && state.ping.id === p.id && state.ping.pending;
     var buttons = '';
-    if (p.exitNode) buttons += button('exit-stop', 'Stop using as exit node', 'btn-primary', !w, ' data-default');
-    else if (p.exitNodeOption) buttons += button('exit-use', 'Use as exit node', 'btn-primary', !w || !p.online, ' data-default');
-    if (pinging) state.pending = { key: 'ping', label: 'Pinging…' };
-    buttons += button('ping', 'Ping', '', !p.online || !!state.statusError || pinging);
+    if (p.exitNode) buttons += button('exit-stop', t('Stop using as exit node'), 'btn-primary', !w, ' data-default');
+    else if (p.exitNodeOption) buttons += button('exit-use', t('Use as exit node'), 'btn-primary', !w || !p.online, ' data-default');
+    if (pinging) state.pending = { key: 'ping', label: t('Pinging…') };
+    buttons += button('ping', t('Ping'), '', !p.online || !!state.statusError || pinging);
     if (pinging) state.pending = null;
-    buttons += button('qr', state.showQr ? 'Hide QR code' : 'QR code', '', !ip);
-    buttons += button('close-overlay', 'Close', '', false, p.exitNodeOption ? '' : ' data-default');
+    buttons += button('qr', state.showQr ? t('Hide QR code') : t('QR code'), '', !ip);
+    buttons += button('close-overlay', t('Close'), '', false, p.exitNodeOption ? '' : ' data-default');
     setHtml($('peer-buttons'), buttons);
   }
 
   function pingLine(p) {
     var pg = state.ping;
     if (!pg || pg.id !== p.id || pg.pending) return '';
-    if (pg.error) return '<p class="ping error">Ping failed: ' + esc(pg.error) + '</p>';
+    if (pg.error) return '<p class="ping error">' + esc(t('Ping failed: {e}', { e: pg.error })) + '</p>';
     var r = pg.result;
-    var how = r.endpoint ? 'direct (' + r.endpoint + ')' : 'relayed via DERP' + (r.derp ? ' ' + r.derp.toUpperCase() : '');
-    return '<p class="ping">Ping: ' + r.latencyMs + ' ms · ' + esc(how) + '</p>';
+    var how = r.endpoint ? t('direct ({addr})', { addr: r.endpoint })
+      : r.derp ? t('relayed via DERP {r}', { r: r.derp.toUpperCase() }) : t('relayed via DERP');
+    return '<p class="ping">' + esc(t('Ping: {ms} ms · {how}', { ms: r.latencyMs, how: how })) + '</p>';
   }
 
   // QR code as an SVG path, regenerated only when the URL changes.
@@ -683,26 +739,29 @@
   }
 
   function renderJob() {
-    var job = state.job || { state: 'running', step: 'Starting…' };
+    var job = state.job || { state: 'running', stepT: ['Starting…', {}] };
     var running = job.state === 'running';
     var installing = job.installing;
     $('update-title').textContent = job.state === 'error'
-      ? (installing ? 'Installation failed' : 'Update failed')
-      : (installing ? 'Installing Tailscale' : 'Updating Tailscale') + (job.version ? ' ' + job.version : '');
-    $('update-step').textContent = job.state === 'error' ? job.error : (job.step || '');
+      ? (installing ? t('Installation failed') : t('Update failed'))
+      : (installing ? t('Installing Tailscale') : t('Updating Tailscale')) + (job.version ? ' ' + job.version : '');
+    // The service sends English texts with their key (stepT, errorT).
+    $('update-step').textContent = job.state === 'error'
+      ? (job.errorT ? t(job.errorT[0], job.errorT[1]) : job.error)
+      : (job.stepT ? t(job.stepT[0], job.stepT[1]) : (job.step || ''));
     $('update-step').className = job.state === 'error' ? 'error' : 'muted';
     var hasBar = running && typeof job.progress === 'number';
     $('update-progress').hidden = !hasBar;
     if (hasBar) $('update-bar').style.width = Math.round(job.progress * 100) + '%';
     $('update-note').hidden = !running;
-    setHtml($('update-buttons'), running ? '' : button('close-overlay', 'Close', 'btn-primary', false, ' data-default'));
+    setHtml($('update-buttons'), running ? '' : button('close-overlay', t('Close'), 'btn-primary', false, ' data-default'));
   }
 
   function renderOverlays() {
     renderPeerDetail();
     if (state.overlay === 'login') {
       var url = state.status && state.status.authURL;
-      setHtml($('login-url'), url ? esc(url) : spinner() + 'Waiting for the login address…');
+      setHtml($('login-url'), url ? esc(url) : spinner() + esc(t('Waiting for the login address…')));
       renderQr($('login-qr'), url || '');
     }
     if (state.overlay === 'update') renderJob();
@@ -712,6 +771,8 @@
     renderVersions();
     $('name-overlay').hidden = state.overlay !== 'name';
     renderVersionConfirm();
+    renderLanguage();
+    $('language-overlay').hidden = state.overlay !== 'language';
     $('versions-overlay').hidden = state.overlay !== 'versions';
     $('version-confirm-overlay').hidden = state.overlay !== 'version-confirm';
     $('switch-overlay').hidden = state.overlay !== 'switch-account';
@@ -763,7 +824,7 @@
   function openOverlay(name, extra) {
     var key = document.activeElement && document.activeElement.getAttribute('data-key');
     // Settings and accounts stay underneath what they open.
-    if (/^(settings|accounts|versions)$/.test(state.overlay || '')) state.stack.push({ overlay: state.overlay, focusKey: key });
+    if (/^(settings|accounts|versions|language)$/.test(state.overlay || '')) state.stack.push({ overlay: state.overlay, focusKey: key });
     else { state.stack = []; state.returnFocusKey = key; }
     state.overlay = name;
     if (name === 'login') state.loginSawUrl = false;
@@ -778,7 +839,7 @@
     state.addFromId = null;
     var b = backend();
     if (!id || b === 'Running' || b === 'Starting' || b === 'NeedsMachineAuth') return;
-    return runPending({ key: 'login', label: 'Back to your account…' }, function () {
+    return runPending({ key: 'login', label: t('Back to your account…') }, function () {
       return Luna.service('switchProfile', { id: id }).then(function () {
         return waitFor(function () {
           return state.profiles && state.profiles.currentId === id && backend() !== 'Starting' && backend() !== 'NoState';
@@ -804,7 +865,7 @@
 
   function loadInfo() {
     return Luna.service('getInfo').then(function (res) { state.info = res; state.serviceError = null; })
-      .catch(function (err) { state.info = null; state.serviceError = 'Service error: ' + err.message; });
+      .catch(function (err) { state.info = null; state.serviceError = t('Service error: {e}', { e: err.message }); });
   }
 
   function loadSettings() {
@@ -864,6 +925,8 @@
       tasks.push(loadAppUpdate(forceUpdateCheck === true));
     }
     return Promise.all(tasks).then(function () {
+      syncLanguage();
+      applyLanguage();
       render();
       var fast = state.overlay === 'login' || state.overlay === 'peer' || state.overlay === 'accounts';
       if (!document.hidden) pollTimer = setTimeout(refresh, fast ? POLL_FAST_MS : POLL_MS);
@@ -906,15 +969,15 @@
   function openName(mode) {
     state.nameMode = mode;
     var rename = mode === 'rename';
-    $('name-title').textContent = rename ? 'Device name' : 'Name this TV';
+    $('name-title').textContent = rename ? t('Device name') : t('Name this TV');
     $('name-text').textContent = rename
-      ? 'The name of this TV in your tailnet. The address (MagicDNS name) follows it, unless you renamed the TV in the Tailscale admin console.'
-      : 'This is how the TV shows up in your tailnet. You can change it later in the settings.';
-    $('name-save').textContent = rename ? 'Save' : 'Continue';
+      ? t('The name of this TV in your tailnet. The address (MagicDNS name) follows it, unless you renamed the TV in the Tailscale admin console.')
+      : t('This is how the TV shows up in your tailnet. You can change it later in the settings.');
+    $('name-save').textContent = rename ? t('Save') : t('Continue');
     $('name-error').hidden = true;
     var input = $('name-input');
     input.value = '';
-    input.placeholder = 'Loading…';
+    input.placeholder = t('Loading…');
     openOverlay('name');
     return Luna.service('getName').then(function (res) {
       if (state.overlay !== 'name' || input.value) return;
@@ -924,7 +987,7 @@
   }
 
   function startJob(installing, version) {
-    state.job = { state: 'running', step: 'Starting…', installing: installing, version: version };
+    state.job = { state: 'running', stepT: ['Starting…', {}], installing: installing, version: version };
     // The progress screen replaces whatever panel led here.
     state.overlay = null;
     state.stack = [];
@@ -970,7 +1033,7 @@
   function setExitNode(id) {
     var inOverlay = state.overlay === 'peer';
     var nextKey = inOverlay ? (id ? 'exit-stop' : 'exit-use') : 'settings';
-    return runPending({ key: id ? 'exit-use' : 'exit-stop', label: id ? 'Connecting…' : 'Stopping…' }, function () {
+    return runPending({ key: id ? 'exit-use' : 'exit-stop', label: id ? t('Connecting…') : t('Stopping…') }, function () {
       return Luna.service('setExitNode', { id: id }).then(function () {
         return waitFor(function () { return state.status && (state.status.exitNodeId || '') === (id || ''); }, 10000);
       });
@@ -978,7 +1041,7 @@
   }
 
   function setRunning(key, on) {
-    return runPending({ key: key, label: on ? 'Connecting…' : 'Disconnecting…', on: on }, function () {
+    return runPending({ key: key, label: on ? t('Connecting…') : t('Disconnecting…'), on: on }, function () {
       return Luna.service('setRunning', { running: on }).then(function () {
         return waitFor(function () {
           var b = backend();
@@ -1018,11 +1081,24 @@
       openOverlay('version-confirm');
     },
     'install-version': function () { return startJob(true, state.pickVersion); },
+    language: function () { openOverlay('language'); },
+    'pick-language': function (el) {
+      var c = el.getAttribute('data-lang');
+      savePref('lang', c);
+      languageSynced = false;
+      applyLanguage();
+      render('lang-' + c);
+      if (isRoot()) {
+        languageSynced = true;
+        return Luna.service('setSettings', { language: c }).then(function (res) { state.settings = res; })
+          .catch(function () { languageSynced = false; });
+      }
+    },
     profile: function (el) {
       var id = el.getAttribute('data-id');
       if (state.profiles && state.profiles.currentId === id) return;
       var fromSwitch = state.overlay === 'switch-account';
-      return runPending({ key: 'profile-' + id, label: 'Switching…' }, function () {
+      return runPending({ key: 'profile-' + id, label: t('Switching…') }, function () {
         return Luna.service('switchProfile', { id: id }).then(function () {
           return waitFor(function () {
             var b = backend();
@@ -1039,8 +1115,8 @@
     rename: function () { openName('rename'); },
     'name-save': function () {
       var name = $('name-input').value.trim();
-      var err = !name ? 'Enter a name.' : !NAME_RE.test(name)
-        ? 'Use letters, digits and hyphens (up to 63), not starting or ending with a hyphen.' : '';
+      var err = !name ? t('Enter a name.') : !NAME_RE.test(name)
+        ? t('Use letters, digits and hyphens (up to 63), not starting or ending with a hyphen.') : '';
       $('name-error').hidden = !err;
       $('name-error').textContent = err;
       if (err) { render('name-input'); return; }
@@ -1048,7 +1124,7 @@
       var mode = state.nameMode;
       var btn = $('name-save'), btnLabel = btn.textContent;
       state.nameSaving = true;
-      btn.innerHTML = spinner() + (mode === 'rename' ? 'Saving…' : 'Please wait…');
+      btn.innerHTML = spinner() + esc(mode === 'rename' ? t('Saving…') : t('Please wait…'));
       function done() { state.nameSaving = false; btn.textContent = btnLabel; }
       if (mode === 'rename') {
         // Close only once the new name is in the TV card (it goes through Tailscale's servers).
@@ -1076,7 +1152,7 @@
     login: function () { openName('login'); },
     'check-updates': function () {
       if (state.pending) return;
-      state.pending = { key: 'check-updates', label: 'Checking…' };
+      state.pending = { key: 'check-updates', label: t('Checking…') };
       state.busy = true;
       state.actionError = null;
       render();
@@ -1085,7 +1161,7 @@
     settings: function () { openOverlay('settings'); },
     'open-hbc': function () {
       return Luna.call(APP_MANAGER_LAUNCH, { id: HBCHANNEL_ID })
-        .catch(function (err) { state.actionError = 'Cannot open Homebrew Channel: ' + err.message; render(); });
+        .catch(function (err) { state.actionError = t('Cannot open Homebrew Channel: {e}', { e: err.message }); render(); });
     },
     filter: function (el) {
       state.peerFilter = el.getAttribute('data-filter');
@@ -1186,7 +1262,7 @@
     }
     return elevate().then(function () {
       if (state.info && !state.info.elevated && !state.actionError) {
-        state.actionError = 'Could not get root access automatically.';
+        state.actionError = t('Could not get root access automatically.');
         render();
       }
     });
@@ -1245,6 +1321,8 @@
   document.addEventListener('webOSRelaunch', function (e) { handleLaunch(e.detail || parseLaunchParams()); });
 
   // A job may still be running if the app was closed and reopened.
+  applyLanguage();
+  I18N.applyStatic();
   $('settings-btn').innerHTML = icon('settings');
   Array.prototype.forEach.call(document.querySelectorAll('[data-icon]'), function (el) {
     el.innerHTML = icon(el.getAttribute('data-icon'));

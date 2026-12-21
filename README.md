@@ -11,6 +11,14 @@ troubleshooting, going back to one of the last stable versions), and a TV
 notification when a new version of Tailscale or of this app is out. Warnings
 from Tailscale and an expiring device key show up on the TV's card.
 
+**Languages:** English, Italian, Spanish, French, German, Portuguese, Dutch
+and Polish. The app follows the TV's menu language; Settings > Language
+picks another one, and the TV notifications use it too. Only the Italian
+texts were checked by a native speaker: corrections to the others are
+welcome (`app/js/lang/<code>.js`, and `service/i18n.js` for the
+notifications). Error messages that come from Tailscale itself stay in
+English.
+
 > Unofficial project, not affiliated with or endorsed by Tailscale Inc. or LG.
 > Tailscale is a registered trademark of Tailscale Inc.
 
@@ -99,7 +107,8 @@ as an `.ipk` file.
 
 ## How it works
 
-- `app/`: web UI (HTML/CSS/JS), navigable with the remote's arrow keys
+- `app/`: web UI (HTML/CSS/JS), navigable with the remote's arrow keys; texts in
+  `app/js/lang/`, one file per language, keyed by the English text
 - `service/`: Node.js Luna service `com.github.garmirfandel.tailscale.service`. It
   talks to `tailscaled` through its LocalAPI (unix socket
   `/var/run/tailscale/tailscaled.sock`). Homebrew Channel's `elevate-service`

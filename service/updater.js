@@ -127,7 +127,7 @@ function httpsGet(url, file, onProgress, redirects) {
       });
       res.on('error', reject);
       out.on('error', reject);
-      var cut = new Error('The download of ' + url.split('/').pop() + ' was interrupted; try again');
+      var cut = tError('The download of {file} was interrupted; try again', { file: url.split('/').pop() });
       res.on('aborted', function () { reject(cut); });
       out.on('finish', function () {
         // A dropped connection can end the body early: say so, rather than
@@ -137,8 +137,8 @@ function httpsGet(url, file, onProgress, redirects) {
       });
       res.pipe(out);
     });
-    req.setTimeout(60000, function () { req.abort(); reject(new Error('Connection to ' + host + ' timed out')); });
-    req.on('error', function (err) { reject(new Error('Cannot reach ' + host + ': ' + err.message)); });
+    req.setTimeout(60000, function () { req.abort(); reject(tError('Connection to {host} timed out', { host: host })); });
+    req.on('error', function (err) { reject(tError('Cannot reach {host}: {e}', { host: host, e: err.message })); });
   });
 }
 
@@ -423,6 +423,19 @@ function startDaemon() {
 
 var job = { state: 'idle' }; // idle | running | done | error
 
+// English text with {name} placeholders, and the key the app translates.
+function fmt(key, vars) {
+  return key.replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] != null ? vars[k] : m; });
+}
+function step(key, vars) {
+  return { step: fmt(key, vars), stepT: [key, vars || {}] };
+}
+function tError(key, vars) {
+  var e = new Error(fmt(key, vars));
+  e.t = [key, vars || {}];
+  return e;
+}
+
 function setJob(fields) {
   Object.keys(fields).forEach(function (k) { job[k] = fields[k]; });
 }
@@ -436,16 +449,16 @@ function performUpdate(release) {
   return rmrf(WORK_DIR).then(function () {
     fs.mkdirSync(WORK_DIR);
     fs.mkdirSync(extracted);
-    setJob({ step: 'Downloading Tailscale ' + release.version + '…', progress: 0 });
+    setJob(Object.assign(step('Downloading Tailscale {v}…', { v: release.version }), { progress: 0 }));
     return Promise.all([
       httpsGet(PKGS_URL + release.tarball, archive, function (p) { job.progress = p; }),
       httpsGet(PKGS_URL + release.tarball + '.sha256')
     ]);
   }).then(function (r) {
-    setJob({ step: 'Verifying the download…', progress: null });
+    setJob(Object.assign(step('Verifying the download…'), { progress: null }));
     var expected = (r[1].trim().split(/\s+/)[0] || '').toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(expected) || expected !== r[0]) {
-      throw new Error('Checksum mismatch: the download is corrupted or was tampered with');
+      throw tError('Checksum mismatch: the download is corrupted or was tampered with');
     }
     return run('tar', ['-xzf', archive, '-C', extracted, '--strip-components=1',
       dist + '/tailscaled', dist + '/tailscale'], { timeout: 120000 });
@@ -454,19 +467,19 @@ function performUpdate(release) {
     try { fs.unlinkSync(archive); } catch (e) { /* already gone */ }
     return binaryVersion(path.join(extracted, 'tailscale'));
   }).then(function (v) {
-    if (v !== release.version) throw new Error('The downloaded binaries do not run on this TV');
+    if (v !== release.version) throw tError('The downloaded binaries do not run on this TV');
     // Copy next to the targets first (/tmp is another filesystem), so the
     // swap itself is just renames.
-    setJob({ step: 'Preparing the new version…' });
+    setJob(step('Preparing the new version…'));
     if (!fs.existsSync(BIN_DIR)) fs.mkdirSync(BIN_DIR); // no { recursive } on Node 8
     BINARIES.forEach(function (b) {
       fs.copyFileSync(path.join(extracted, b), path.join(BIN_DIR, b + '.new'));
       fs.chmodSync(path.join(BIN_DIR, b + '.new'), 493);
     });
-    setJob({ step: 'Stopping Tailscale…' });
+    setJob(step('Stopping Tailscale…'));
     return stopDaemon();
   }).then(function () {
-    setJob({ step: 'Installing…' });
+    setJob(step('Installing…'));
     BINARIES.forEach(function (b) {
       var target = path.join(BIN_DIR, b);
       if (fs.existsSync(target)) fs.renameSync(target, target + '.old');
@@ -477,16 +490,16 @@ function performUpdate(release) {
       fs.unlinkSync(SIMULATE_FAILURE_FLAG);
       fs.writeFileSync(path.join(BIN_DIR, 'tailscaled'), '#!/bin/sh\necho "simulated start failure" >&2\nexit 1\n');
     }
-    setJob({ step: 'Starting Tailscale…' });
+    setJob(step('Starting Tailscale…'));
     return startDaemon();
   }).then(function (started) {
     if (started) {
       BINARIES.forEach(function (b) { try { fs.unlinkSync(path.join(BIN_DIR, b + '.old')); } catch (e) { /* none */ } });
       return;
     }
-    if (!hadBinaries) throw new Error('Tailscale was installed but did not start; see ' + DAEMON_LOG);
+    if (!hadBinaries) throw tError('Tailscale was installed but did not start; see {log}', { log: DAEMON_LOG });
     // Roll back to the previous binaries.
-    setJob({ step: 'The new version did not start, restoring the previous one…' });
+    setJob(step('The new version did not start, restoring the previous one…'));
     return stopDaemon().then(function () {
       BINARIES.forEach(function (b) {
         var target = path.join(BIN_DIR, b);
@@ -494,8 +507,10 @@ function performUpdate(release) {
       });
       return startDaemon();
     }).then(function (restarted) {
-      throw new Error('Tailscale ' + release.version + ' did not start, so the previous version was restored' +
-        (restarted ? '' : ', but it did not start either; see ' + DAEMON_LOG));
+      throw restarted
+        ? tError('Tailscale {v} did not start, so the previous version was restored', { v: release.version })
+        : tError('Tailscale {v} did not start; the previous version was restored but did not start either; see {log}',
+          { v: release.version, log: DAEMON_LOG });
     });
   }).then(function (result) {
     return rmrf(WORK_DIR).then(function () { return result; });
@@ -512,7 +527,7 @@ function performUpdate(release) {
 function startUpdate(hold, version, onInstalled) {
   if (job.state === 'running') return Promise.resolve(job);
   if (process.getuid() !== 0) return Promise.reject(new Error('The service needs root access to install Tailscale'));
-  job = { state: 'running', step: 'Checking the version…', progress: null, startedAt: new Date().toISOString() };
+  job = Object.assign(step('Checking the version…'), { state: 'running', progress: null, startedAt: new Date().toISOString() });
   var release = hold ? hold() : function () {};
   var latest = null;
   latestRelease(true).then(function (rel) {
@@ -527,10 +542,10 @@ function startUpdate(hold, version, onInstalled) {
     setJob({ version: rel.version });
     return performUpdate(rel);
   }).then(function () {
-    setJob({ state: 'done', step: 'Tailscale ' + job.version + ' is installed', progress: null });
+    setJob(Object.assign(step('Tailscale {v} is installed', { v: job.version }), { state: 'done', progress: null }));
     if (onInstalled) { try { onInstalled(job.version, latest); } catch (e) { /* best effort */ } }
   }, function (err) {
-    setJob({ state: 'error', error: err && err.message ? err.message : String(err), progress: null });
+    setJob({ state: 'error', error: err && err.message ? err.message : String(err), errorT: (err && err.t) || null, progress: null });
   }).then(release);
   return Promise.resolve(job);
 }
