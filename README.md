@@ -55,7 +55,8 @@ installs it and offers its updates:
    ```
 
 2. Install **Tailscale Manager** from the list and open it.
-3. Choose **Grant root access** (needed again after each update of the app).
+3. The app asks Homebrew Channel for root access by itself (again after each
+   update of the app). If that fails, choose **Grant root access**.
 4. If Tailscale is not on the TV yet, choose **Install Tailscale**.
 
 Each release is also on the [releases page](https://github.com/GarmirFandel/webos-tailscale-app/releases)

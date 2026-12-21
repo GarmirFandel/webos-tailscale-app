@@ -529,15 +529,31 @@
         .then(function () { render('login'); });
     },
     'close-overlay': closeOverlay,
-    elevate: function () {
-      return runAction(function () {
-        return Luna.call(HBCHANNEL_EXEC, { command: ELEVATE_CMD })
-          // The new permissions only apply to a fresh service process.
-          .then(function () { return Luna.service('restart').catch(function () {}); })
-          .then(function () { return delay(1500); });
-      });
-    }
+    elevate: function () { return elevate(); }
   };
+
+  // Root access through Homebrew Channel's elevate-service. Every install or
+  // update of the app resets it, so the app also asks for it by itself.
+  function elevate() {
+    return runAction(function () {
+      return Luna.call(HBCHANNEL_EXEC, { command: ELEVATE_CMD })
+        // The new permissions only apply to a fresh service process.
+        .then(function () { return Luna.service('restart').catch(function () {}); })
+        .then(function () { return delay(1500); });
+    });
+  }
+
+  // Once per launch: if it fails (e.g. no Homebrew Channel), the banner stays
+  // with its manual button and the error.
+  function autoElevate() {
+    if (!state.info || state.info.elevated) return Promise.resolve();
+    return elevate().then(function () {
+      if (state.info && !state.info.elevated && !state.actionError) {
+        state.actionError = 'Could not get root access automatically.';
+        render();
+      }
+    });
+  }
 
   document.addEventListener('click', function (e) {
     var el = e.target.closest && e.target.closest('[data-action]');
@@ -578,7 +594,7 @@
   document.addEventListener('webOSRelaunch', function (e) { handleLaunch(e.detail || parseLaunchParams()); });
 
   // A job may still be running if the app was closed and reopened.
-  refresh().then(function () {
+  refresh().then(autoElevate).then(function () {
     handleLaunch(parseLaunchParams());
     return Luna.service('updateStatus').then(function (res) {
       if (res.job && res.job.state === 'running') pollJob();

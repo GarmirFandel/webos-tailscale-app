@@ -15,6 +15,8 @@
   var installed = /mock=missing/.test(location.search) ? null : '1.106.6';
   var jobStart = 0;
   var notifyOn = true;
+  // ?mock=noroot simulates the service without root (as after an app update).
+  var rooted = !/mock=noroot/.test(location.search);
   var JOB_MS = 6000;
 
   function jobRunning() { return jobStart && Date.now() - jobStart < JOB_MS; }
@@ -58,11 +60,12 @@
     var method = uri.split('/').pop();
     return new Promise(function (resolve) {
       setTimeout(function () {
-        if (method === 'getInfo') resolve({ returnValue: true, serviceVersion: 'mock', uid: 0, elevated: true, daemonSocket: true });
+        if (method === 'getInfo') resolve({ returnValue: true, serviceVersion: 'mock', uid: rooted ? 0 : 1000, elevated: rooted, daemonSocket: true });
         else if (method === 'logout') { running = false; loggedOut = true; exitNodeId = ''; resolve({ returnValue: true }); }
         else if (method === 'setRunning') { running = params.running; resolve({ returnValue: true }); }
         else if (method === 'login') { loginStarted = true; resolve({ returnValue: true }); }
         else if (method === 'setExitNode') { exitNodeId = params.id; resolve({ returnValue: true }); }
+        else if (method === 'exec') { rooted = true; resolve({ returnValue: true }); }
         else if (method === 'getSettings') resolve({ returnValue: true, notify: notifyOn, lastCheck: null, scheduled: true });
         else if (method === 'setSettings') { notifyOn = params.notify; resolve({ returnValue: true, notify: notifyOn }); }
         else if (method === 'checkUpdate') resolve({
