@@ -14,6 +14,7 @@
   // ?mock=missing in the URL simulates a TV without Tailscale.
   var installed = /mock=missing/.test(location.search) ? null : '1.106.6';
   var jobStart = 0;
+  var jobTarget = '1.108.0';
   var notifyOn = true;
   var bootOn = true;
   var profiles = [
@@ -34,9 +35,10 @@
   function mockJob() {
     if (!jobStart) return { state: 'idle' };
     var t = (Date.now() - jobStart) / JOB_MS;
-    if (t >= 1) { installed = '1.108.0'; return { state: 'done', step: 'Tailscale 1.108.0 is installed', version: '1.108.0' }; }
-    if (t < 0.6) return { state: 'running', step: 'Downloading Tailscale 1.108.0…', progress: t / 0.6, version: '1.108.0' };
-    return { state: 'running', step: t < 0.8 ? 'Verifying the download…' : 'Starting Tailscale…', progress: null, version: '1.108.0' };
+    var v = jobTarget;
+    if (t >= 1) { installed = v; return { state: 'done', step: 'Tailscale ' + v + ' is installed', version: v }; }
+    if (t < 0.6) return { state: 'running', step: 'Downloading Tailscale ' + v + '…', progress: t / 0.6, version: v };
+    return { state: 'running', step: t < 0.8 ? 'Verifying the download…' : 'Starting Tailscale…', progress: null, version: v };
   }
 
   var ago = function (min) { return new Date(Date.now() - min * 60000).toISOString(); };
@@ -107,7 +109,17 @@
           returnValue: true, root: rooted, installed: rooted ? installed : null, latest: '1.108.0', arch: 'arm64',
           updateAvailable: !!installed && installed !== '1.108.0'
         });
-        else if (method === 'startUpdate') { jobStart = Date.now(); resolve({ returnValue: true, job: mockJob() }); }
+        else if (method === 'startUpdate') { jobTarget = params.version || '1.108.0'; jobStart = Date.now(); resolve({ returnValue: true, job: mockJob() }); }
+        else if (method === 'listVersions') resolve({
+          returnValue: true, installed: installed, latest: '1.108.0',
+          versions: [
+            { version: '1.108.0', date: '2026-12-10T10:00:00Z', latest: true },
+            { version: '1.106.6', date: '2026-11-20T10:00:00Z', latest: false },
+            { version: '1.104.7', date: '2026-10-15T10:00:00Z', latest: false },
+            { version: '1.102.3', date: '2026-09-02T10:00:00Z', latest: false },
+            { version: '1.100.4', date: '2026-07-28T10:00:00Z', latest: false }
+          ]
+        });
         else if (method === 'updateStatus') resolve({ returnValue: true, job: mockJob() });
         else if (method === 'status' && (!installed || jobRunning())) resolve({ returnValue: false, errorText: 'tailscaled is not running' });
         else if (method === 'status') resolve({

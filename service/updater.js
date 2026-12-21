@@ -29,6 +29,11 @@ var BINARIES = ['tailscaled', 'tailscale'];
 // and the rollback runs. The file is removed when used. Root-only folder.
 var SIMULATE_FAILURE_FLAG = '/var/lib/tailscale-manager/simulate-start-failure';
 var INDEX_CACHE_MS = 30 * 60 * 1000;
+// Older versions: Tailscale's releases on GitHub (pkgs.tailscale.com keeps
+// the old tarballs but lists only the latest). Stable = even minor version.
+var RELEASES_URL = 'https://api.github.com/repos/tailscale/tailscale/releases?per_page=100';
+var VERSIONS_CACHE_MS = 6 * 60 * 60 * 1000;
+var MAX_MINORS = 5;
 
 // Same content as the original install script, so boot behaves as before:
 // tailscaled gets a writable copy of resolv.conf for MagicDNS.
@@ -81,7 +86,11 @@ function rmrf(dir) {
 // and resolves with its SHA-256; otherwise resolves with the body as text.
 function httpsGet(url, file, onProgress, redirects) {
   return new Promise(function (resolve, reject) {
-    var req = https.get(url, function (res) {
+    var opts = require('url').parse(url);
+    // GitHub's API refuses requests without a User-Agent.
+    opts.headers = { 'User-Agent': 'tailscale-manager' };
+    var host = opts.hostname;
+    var req = https.get(opts, function (res) {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
         if ((redirects || 0) >= 5) { reject(new Error('Too many redirects for ' + url)); return; }
@@ -115,8 +124,8 @@ function httpsGet(url, file, onProgress, redirects) {
       out.on('finish', function () { resolve(hash.digest('hex')); });
       res.pipe(out);
     });
-    req.setTimeout(60000, function () { req.abort(); reject(new Error('Connection to pkgs.tailscale.com timed out')); });
-    req.on('error', function (err) { reject(new Error('Cannot reach pkgs.tailscale.com: ' + err.message)); });
+    req.setTimeout(60000, function () { req.abort(); reject(new Error('Connection to ' + host + ' timed out')); });
+    req.on('error', function (err) { reject(new Error('Cannot reach ' + host + ': ' + err.message)); });
   });
 }
 
@@ -169,6 +178,49 @@ function latestRelease(force) {
     var m = /^tailscale_([0-9.]+)_/.exec(tarball);
     indexCache = { at: Date.now(), arch: arch, version: m ? m[1] : index.TarballsVersion, tarball: tarball };
     return indexCache;
+  });
+}
+
+function releaseFor(version, arch) {
+  return { version: version, arch: arch, tarball: 'tailscale_' + version + '_' + arch + '.tgz' };
+}
+
+var versionsCache = null;
+
+// The latest patch of each of the last MAX_MINORS stable versions, newest
+// first, none newer than the stable track's latest.
+function listVersions(force) {
+  if (!force && versionsCache && Date.now() - versionsCache.at < VERSIONS_CACHE_MS) {
+    return Promise.resolve(versionsCache.result);
+  }
+  return Promise.all([latestRelease(force), httpsGet(RELEASES_URL), installedVersion()]).then(function (r) {
+    var latest = r[0];
+    var releases;
+    try { releases = JSON.parse(r[1]); } catch (e) { throw new Error('Unexpected answer from GitHub'); }
+    var byMinor = {};
+    releases.forEach(function (rel) {
+      var m = /^v(\d+)\.(\d+)\.(\d+)$/.exec(rel.tag_name || '');
+      if (!m || rel.prerelease || rel.draft || Number(m[2]) % 2) return;
+      var v = m[1] + '.' + m[2] + '.' + m[3];
+      if (compareVersions(v, latest.version) > 0) return; // not on the stable track yet
+      var key = m[1] + '.' + m[2];
+      if (!byMinor[key] || compareVersions(v, byMinor[key].version) > 0) {
+        byMinor[key] = { version: v, date: rel.published_at || null };
+      }
+    });
+    var list = Object.keys(byMinor).map(function (k) { return byMinor[k]; })
+      .sort(function (a, b) { return compareVersions(b.version, a.version); })
+      .slice(0, MAX_MINORS);
+    if (!list.length || list[0].version !== latest.version) list.unshift({ version: latest.version, date: null });
+    var result = {
+      installed: r[2],
+      latest: latest.version,
+      versions: list.map(function (v) {
+        return { version: v.version, date: v.date, latest: v.version === latest.version };
+      })
+    };
+    versionsCache = { at: Date.now(), result: result };
+    return result;
   });
 }
 
@@ -363,16 +415,28 @@ function performUpdate(release) {
 
 // Starts the install/update in the background; the UI polls getJob().
 // `hold` keeps the service process alive while the job runs.
-function startUpdate(hold) {
+// Installs the latest version, or `version` when given: one of
+// listVersions(). onInstalled(version, latest) runs after a success.
+function startUpdate(hold, version, onInstalled) {
   if (job.state === 'running') return Promise.resolve(job);
   if (process.getuid() !== 0) return Promise.reject(new Error('The service needs root access to install Tailscale'));
-  job = { state: 'running', step: 'Checking the latest version…', progress: null, startedAt: new Date().toISOString() };
+  job = { state: 'running', step: 'Checking the version…', progress: null, startedAt: new Date().toISOString() };
   var release = hold ? hold() : function () {};
+  var latest = null;
   latestRelease(true).then(function (rel) {
+    latest = rel.version;
+    if (!version || version === rel.version) return rel;
+    return listVersions(false).then(function (list) {
+      var ok = list.versions.some(function (v) { return v.version === version; });
+      if (!ok) throw new Error('Tailscale ' + version + ' is not one of the versions offered');
+      return releaseFor(version, rel.arch);
+    });
+  }).then(function (rel) {
     setJob({ version: rel.version });
     return performUpdate(rel);
   }).then(function () {
     setJob({ state: 'done', step: 'Tailscale ' + job.version + ' is installed', progress: null });
+    if (onInstalled) { try { onInstalled(job.version, latest); } catch (e) { /* best effort */ } }
   }, function (err) {
     setJob({ state: 'error', error: err && err.message ? err.message : String(err), progress: null });
   }).then(release);
@@ -384,6 +448,7 @@ function getJob() {
 }
 
 module.exports = {
+  listVersions: listVersions,
   getBootStart: getBootStart,
   setBootStart: setBootStart,
   checkUpdate: checkUpdate,

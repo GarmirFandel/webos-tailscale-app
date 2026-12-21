@@ -81,6 +81,33 @@
     </div>
   </div>
 
+  <!-- Choose the Tailscale version -->
+  <div id="versions-overlay" class="overlay" hidden>
+    <div class="overlay-box overlay-wide">
+      <div class="overlay-head">
+        <button class="head-btn focusable" data-key="versions-back" data-action="close-overlay" data-icon="back" aria-label="Back"></button>
+        <h2>Tailscale version</h2>
+        <button class="head-btn head-close focusable" data-key="versions-close" data-action="close-all" data-icon="close" aria-label="Close"></button>
+      </div>
+      <div class="danger-box">
+        <b>For troubleshooting only.</b> Older versions miss security fixes and may not work properly;
+        Tailscale's servers can stop accepting them. Use one only if the latest version does not work on this TV,
+        and update again as soon as you can.
+      </div>
+      <div id="versions-list" class="toggles"></div>
+      <p id="versions-note" class="note"></p>
+    </div>
+  </div>
+
+  <!-- Confirm an older version -->
+  <div id="version-confirm-overlay" class="overlay" hidden>
+    <div class="overlay-box">
+      <h2 id="version-confirm-title"></h2>
+      <p id="version-confirm-text" class="danger-text"></p>
+      <div id="version-confirm-buttons" class="overlay-buttons"></div>
+    </div>
+  </div>
+
   <!-- Settings -->
   <div id="settings-overlay" class="overlay" hidden>
     <div class="overlay-box overlay-wide">

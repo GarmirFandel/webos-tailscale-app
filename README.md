@@ -5,7 +5,8 @@ An app for **rooted** LG webOS TVs to see and control
 this TV's addresses, the devices in your tailnet with their details,
 connect/disconnect, log in/out (with a QR code), several accounts with
 switching between them, choosing an **exit node**,
-pinging a device, installing or updating Tailscale itself, and a TV
+pinging a device, installing or updating Tailscale itself (or, for
+troubleshooting, going back to one of the last stable versions), and a TV
 notification when a new version of Tailscale or of this app is out. Warnings
 from Tailscale and an expiring device key show up on the TV's card.
 

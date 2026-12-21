@@ -40,6 +40,10 @@
     showQr: false,
     // Tailscale Manager's own update check (Homebrew Channel repository)
     app: null,
+    // Versions offered: { loading } | { error } | { installed, latest, versions: [{ version, date, latest }] }
+    versions: null,
+    // Version waiting for confirmation
+    pickVersion: null,
     detailId: null,
     // Element to focus again when the overlay closes.
     returnFocusKey: null,
@@ -376,6 +380,45 @@
       (list.length > 1 ? 'Switching takes a few seconds; each account keeps its own settings, exit node included.' : '');
   }
 
+  function renderVersions() {
+    if (state.overlay !== 'versions') return;
+    var v = state.versions;
+    var root = isRoot() && !state.busy;
+    var html = '';
+    if (!v || v.loading) html = '<p class="note">Loading the versions…</p>';
+    else if (v.error) html = '<p class="note">Cannot load the versions: ' + esc(v.error) + '</p>';
+    else {
+      var installed = (state.update && state.update.installed) || v.installed;
+      html = v.versions.map(function (x, i) {
+        var cur = x.version === installed;
+        var tags = (x.latest ? '<span class="tag tag-strong version-tag">Latest</span>' : '');
+        return '<button class="toggle account focusable" data-key="version-' + esc(x.version) + '" data-action="pick-version" data-version="' +
+          esc(x.version) + '"' + (root ? '' : ' disabled') + (cur || (!installed && i === 0) ? ' data-default' : '') +
+          '><span class="toggle-text"><span class="toggle-label">Tailscale ' + esc(x.version) + tags + '</span>' +
+          (x.date ? '<span class="toggle-desc">Released ' + esc(formatDate(x.date)) + '</span>' : '') +
+          '</span>' + (cur ? icon('check', 'check') : '') + '</button>';
+      }).join('');
+    }
+    setHtml($('versions-list'), html);
+    $('versions-note').textContent = state.actionError || 'The latest patch of each recent stable version, from pkgs.tailscale.com.';
+  }
+
+  function renderVersionConfirm() {
+    if (state.overlay !== 'version-confirm') return;
+    var v = state.pickVersion;
+    var latest = state.versions && state.versions.latest;
+    var older = latest && v !== latest;
+    $('version-confirm-title').textContent = 'Install Tailscale ' + v + '?';
+    $('version-confirm-text').textContent = older
+      ? 'This replaces the installed version with an older one, without the security fixes of ' + latest +
+        '. Tailscale is offline for a few seconds; if ' + v + ' does not start, the current version is restored. ' +
+        'You will not be notified about ' + latest + ' again, only about newer versions.'
+      : 'Tailscale is offline for a few seconds while it restarts.';
+    setHtml($('version-confirm-buttons'),
+      button('close-overlay', 'Cancel', '', false, ' data-default') +
+      button('install-version', 'Install ' + v, older ? 'btn-danger' : 'btn-primary'));
+  }
+
   function renderSettings() {
     if (state.overlay !== 'settings') return;
     var root = isRoot() && !state.busy;
@@ -394,6 +437,11 @@
     }
     html += toggle('toggle-notify', 'Update notifications',
       'A TV notification when Tailscale or this app has a new version.', s.notify, !root);
+    if (!notInstalled() && state.update && state.update.installed) {
+      html += '<button class="toggle focusable" data-key="versions" data-action="versions"><span class="toggle-text">' +
+        '<span class="toggle-label">Tailscale version</span><span class="toggle-desc">' +
+        esc(state.update.installed) + ' installed · choose another version</span></span>' + icon('chevron', 'chevron') + '</button>';
+    }
     setHtml($('settings-toggles'), html);
 
     var buttons = button('check-updates', 'Check for updates', '', state.busy);
@@ -608,6 +656,10 @@
     renderSettings();
     renderAccounts();
     renderSwitch();
+    renderVersions();
+    renderVersionConfirm();
+    $('versions-overlay').hidden = state.overlay !== 'versions';
+    $('version-confirm-overlay').hidden = state.overlay !== 'version-confirm';
     $('switch-overlay').hidden = state.overlay !== 'switch-account';
     $('settings-overlay').hidden = state.overlay !== 'settings';
     $('accounts-overlay').hidden = state.overlay !== 'accounts';
@@ -657,7 +709,7 @@
   function openOverlay(name, extra) {
     var key = document.activeElement && document.activeElement.getAttribute('data-key');
     // Settings and accounts stay underneath what they open.
-    if (state.overlay === 'settings' || state.overlay === 'accounts') state.stack.push({ overlay: state.overlay, focusKey: key });
+    if (/^(settings|accounts|versions)$/.test(state.overlay || '')) state.stack.push({ overlay: state.overlay, focusKey: key });
     else { state.stack = []; state.returnFocusKey = key; }
     state.overlay = name;
     if (name === 'login') state.loginSawUrl = false;
@@ -766,10 +818,13 @@
     });
   }
 
-  function startJob(installing) {
-    state.job = { state: 'running', step: 'Starting…', installing: installing };
+  function startJob(installing, version) {
+    state.job = { state: 'running', step: 'Starting…', installing: installing, version: version };
+    // The progress screen replaces whatever panel led here.
+    state.overlay = null;
+    state.stack = [];
     openOverlay('update');
-    return Luna.service('startUpdate').then(pollJob).catch(function (err) {
+    return Luna.service('startUpdate', version ? { version: version } : {}).then(pollJob).catch(function (err) {
       state.job = { state: 'error', error: err.message, installing: installing };
       render();
     });
@@ -807,6 +862,24 @@
         .then(function () { render(on ? 'conn-toggle' : 'connect'); });
     },
     accounts: function () { openOverlay('accounts'); },
+    versions: function () {
+      openOverlay('versions');
+      if (state.versions && !state.versions.error && !state.versions.loading) return;
+      state.versions = { loading: true };
+      render('__none__');
+      return Luna.service('listVersions')
+        .then(function (res) { state.versions = res; })
+        .catch(function (err) { state.versions = { error: err.message }; })
+        // The list arrived after the panel opened: focus the installed version.
+        .then(function () { render(state.update && state.update.installed ? 'version-' + state.update.installed : '__none__'); });
+    },
+    'pick-version': function (el) {
+      var v = el.getAttribute('data-version');
+      if (state.update && state.update.installed === v) return;
+      state.pickVersion = v;
+      openOverlay('version-confirm');
+    },
+    'install-version': function () { return startJob(true, state.pickVersion); },
     profile: function (el) {
       var id = el.getAttribute('data-id');
       if (state.profiles && state.profiles.currentId === id) return;

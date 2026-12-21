@@ -235,6 +235,13 @@ function backgroundCheck(checkUpdate, force, test) {
     });
 }
 
+// Chosen an older version: do not offer `version` again, only newer ones.
+function skipVersion(version) {
+  var s = loadSettings();
+  s.notifiedVersion = version;
+  saveSettings(s);
+}
+
 function getSettings() {
   var s = loadSettings();
   return { notify: s.notify, lastCheck: s.lastCheck, scheduled: loopRunning() };
@@ -248,6 +255,7 @@ function setSettings(params) {
 }
 
 module.exports = {
+  skipVersion: skipVersion,
   appUpdate: appUpdate,
   ensureInstalled: ensureInstalled,
   backgroundCheck: backgroundCheck,

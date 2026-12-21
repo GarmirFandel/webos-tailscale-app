@@ -261,8 +261,18 @@ register('checkUpdate', function (params) {
 
 // Starts installing/updating to the latest stable version in the
 // background; poll updateStatus for progress.
-register('startUpdate', function () {
-  return updater.startUpdate(holdService).then(function (job) { return { job: job }; });
+// {version} installs that version instead (one of listVersions). After a
+// downgrade the update notification skips the version left behind.
+register('startUpdate', function (params) {
+  var version = typeof params.version === 'string' && params.version ? params.version : null;
+  return updater.startUpdate(holdService, version, function (installed, latest) {
+    if (installed !== latest) checker.skipVersion(latest);
+  }).then(function (job) { return { job: job }; });
+});
+
+// Stable versions offered for installation ({force:true} skips the cache).
+register('listVersions', function (params) {
+  return updater.listVersions(!!params.force);
 });
 
 register('updateStatus', function () {
