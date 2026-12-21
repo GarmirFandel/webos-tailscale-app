@@ -66,6 +66,19 @@
       peer('laptop', 'macOS', '100.64.0.5', false, 95),
       peer('raspberry', 'linux', '100.64.0.6', false, 60 * 24 * 71, { exitNodeOption: true })
     ];
+    // ?mock=mullvad: a tailnet with the Mullvad add-on (many exit nodes).
+    if (/mock=mullvad/.test(location.search)) {
+      [['us-nyc', 'New York, USA'], ['us-lax', 'Los Angeles, USA'], ['de-fra', 'Frankfurt, Germany'],
+       ['it-mil', 'Milan, Italy'], ['gb-lon', 'London, UK'], ['jp-tyo', 'Tokyo, Japan']].forEach(function (c, i) {
+        for (var n = 1; n <= 8; n++) {
+          var m = peer(c[0] + '-wg-' + (300 + n), 'linux', '100.70.' + i + '.' + n, true, 0, { exitNodeOption: true });
+          m.dnsName = m.hostName + '.mullvad.ts.net';
+          m.mullvad = true;
+          m.location = c[1];
+          list.push(m);
+        }
+      });
+    }
     list.forEach(function (p) { p.exitNode = p.id === exitNodeId; });
     return list;
   }

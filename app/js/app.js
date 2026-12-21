@@ -23,6 +23,10 @@
     status: null,
     statusError: null,
     actionError: null,
+    // The service did not answer getInfo (cleared once it does).
+    serviceError: null,
+    // Account active before "Add another account": back to it if that login is abandoned.
+    addFromId: null,
     busy: false,
     // Open overlay: null | 'peer' | 'login' | 'logout' | 'update' | 'settings'
     overlay: null,
@@ -314,7 +318,7 @@
         ['IPv6', ipv6(self) || '—', true],
         ['DNS name', self.dnsName || '—'],
         ['Tailnet', st.tailnet.name || '—'],
-        ['Exit node', exit ? exit.hostName : 'None'],
+        ['Exit node', exit ? exit.hostName + (exit.mullvad && exit.location ? ' (' + exit.location + ')' : '') : 'None'],
         ['Version', versionText()]
       ]);
     }
@@ -511,8 +515,9 @@
     setHtml($('actions'), html);
 
     var err = $('error');
-    err.hidden = !state.actionError;
-    err.textContent = state.actionError || '';
+    var text = state.actionError || state.serviceError;
+    err.hidden = !text;
+    err.textContent = text || '';
   }
 
   function peerTags(p) {
@@ -535,7 +540,7 @@
   // Disconnected or logged out: the devices make way for the one action.
   function renderPeersOff() {
     var b = state.statusError ? null : backend();
-    var off = b === 'Stopped' || b === 'NeedsLogin';
+    var off = b === 'Stopped' || b === 'NeedsLogin' || b === 'NeedsMachineAuth';
     $('peers-off').hidden = !off;
     $('peer-grid').hidden = off;
     if (!off) return false;
@@ -543,7 +548,10 @@
     setHtml($('peer-filter'), '');
     var w = canWrite();
     var tailnet = state.status && state.status.tailnet ? state.status.tailnet.name : '';
-    setHtml($('peers-off'), b === 'Stopped'
+    setHtml($('peers-off'), b === 'NeedsMachineAuth'
+      ? icon('login', 'big-icon') + '<h2>Waiting for approval</h2><p>Approve this TV in the Tailscale admin console ' +
+        '(Machines page). It connects by itself once approved.</p>'
+      : b === 'Stopped'
       ? icon('power', 'big-icon') + '<h2>Not connected</h2><p>Connect again to talk to the other devices in ' +
         (tailnet ? 'the <b>' + esc(tailnet) + '</b> tailnet' : 'your tailnet') + '.</p>' +
         button('connect', 'Connect', 'btn-primary', !w)
@@ -555,21 +563,29 @@
   function renderPeers() {
     if (renderPeersOff()) return;
     var st = state.status;
-    var peers = st && !state.statusError ? st.peers : [];
+    var everyone = st && !state.statusError ? st.peers : [];
+    // Mullvad exit nodes (hundreds) get their own filter, by location.
+    var mullvad = everyone.filter(function (p) { return p.mullvad; }).sort(function (a, b) {
+      return (a.location || a.hostName) < (b.location || b.hostName) ? -1 : 1;
+    });
+    var peers = everyone.filter(function (p) { return !p.mullvad; });
     var online = peers.filter(function (p) { return p.online; }).length;
     $('peer-count').textContent = peers.length ? '· ' + online + ' of ' + peers.length + ' online' : '';
 
     var f = state.peerFilter;
-    setHtml($('peer-filter'), peers.length ? [['all', 'All'], ['online', 'Online'], ['exit', 'Exit nodes']].map(function (c) {
+    if (f === 'mullvad' && !mullvad.length) f = 'all';
+    var chips = [['all', 'All'], ['online', 'Online'], ['exit', 'Exit nodes']];
+    if (mullvad.length) chips.push(['mullvad', 'Mullvad · ' + mullvad.length]);
+    setHtml($('peer-filter'), everyone.length ? chips.map(function (c) {
       return '<button class="chip focusable' + (f === c[0] ? ' selected' : '') + '" data-key="filter-' + c[0] +
         '" data-action="filter" data-filter="' + c[0] + '">' + c[1] + '</button>';
     }).join('') : '');
-    var shown = peers.filter(function (p) {
+    var shown = f === 'mullvad' ? mullvad : peers.filter(function (p) {
       return f === 'online' ? p.online : f === 'exit' ? p.exitNodeOption : true;
     });
 
     var html;
-    if (!peers.length) {
+    if (!everyone.length) {
       html = '<p class="empty">' + (st ? 'No other devices in this tailnet.' : '') + '</p>';
     } else if (!shown.length) {
       html = '<p class="empty">' + (f === 'online' ? 'No device is online.' : 'No device offers itself as exit node.') + '</p>';
@@ -579,7 +595,7 @@
           '" data-action="peer" data-id="' + esc(p.id) + '">' +
           '<span class="peer-head"><span class="dot' + (p.online ? ' on' : '') + '"></span>' +
           '<span class="peer-name">' + esc(p.hostName) + '</span></span>' +
-          '<span class="peer-meta"><span class="mono">' + esc(ipv4(p)) + '</span><br>' + esc(p.os || '?') + ' · ' +
+          '<span class="peer-meta"><span class="mono">' + esc(ipv4(p)) + '</span><br>' + esc((p.mullvad && p.location) || p.os || '?') + ' · ' +
           (p.online ? 'Online' : 'Last seen ' + esc(timeAgo(p.lastSeen) || 'never')) + '</span>' +
           renderTags(peerTags(p)) +
           '</button>';
@@ -603,6 +619,7 @@
         ['IPv4', ipv4(p) || '—', true],
         ['IPv6', ipv6(p) || '—', true],
         ['DNS name', p.dnsName || '—'],
+        p.location ? ['Location', p.location] : null,
         ['OS', p.os || '—'],
         ['Connection', connectionText(p)],
         (p.rxBytes || p.txBytes) ? ['Traffic', '↓ ' + formatBytes(p.rxBytes) + ' · ↑ ' + formatBytes(p.txBytes)] : null,
@@ -754,7 +771,24 @@
     render('__none__'); // let restoreFocus pick the overlay's default button
   }
 
+  // The login of "Add another account" was abandoned: the TV sits on a new,
+  // empty account. Go back to the one it was using.
+  function abandonedLogin() {
+    var id = state.addFromId;
+    state.addFromId = null;
+    var b = backend();
+    if (!id || b === 'Running' || b === 'Starting' || b === 'NeedsMachineAuth') return;
+    return runPending({ key: 'login', label: 'Back to your account…' }, function () {
+      return Luna.service('switchProfile', { id: id }).then(function () {
+        return waitFor(function () {
+          return state.profiles && state.profiles.currentId === id && backend() !== 'Starting' && backend() !== 'NoState';
+        }, 15000);
+      });
+    });
+  }
+
   function closeOverlay() {
+    if (state.overlay === 'login') { state.overlay = null; state.stack = []; render(state.returnFocusKey); return abandonedLogin(); }
     var prev = state.stack.pop();
     if (prev) {
       state.overlay = prev.overlay;
@@ -769,8 +803,8 @@
   // --- Data ---
 
   function loadInfo() {
-    return Luna.service('getInfo').then(function (res) { state.info = res; })
-      .catch(function (err) { state.info = null; state.actionError = 'Service error: ' + err.message; });
+    return Luna.service('getInfo').then(function (res) { state.info = res; state.serviceError = null; })
+      .catch(function (err) { state.info = null; state.serviceError = 'Service error: ' + err.message; });
   }
 
   function loadSettings() {
@@ -786,7 +820,10 @@
       // (a re-authentication starts while already connected).
       if (state.overlay === 'login') {
         if (res.authURL) state.loginSawUrl = true;
-        else if (res.backendState === 'Running' && state.loginSawUrl) { state.overlay = null; state.stack = []; }
+        // Logged in: connected, or waiting for an admin to approve the TV.
+        else if (state.loginSawUrl && (res.backendState === 'Running' || res.backendState === 'NeedsMachineAuth')) {
+          state.overlay = null; state.stack = []; state.addFromId = null;
+        }
       }
     }).catch(function (err) {
       state.statusError = err.message;
@@ -1024,6 +1061,8 @@
           });
         }).then(function () { done(); if (!state.actionError) closeOverlay(); else showNameError(); });
       }
+      var cur = currentProfile();
+      state.addFromId = mode === 'add' && cur ? cur.id : null;
       return runAction(function () {
         return Luna.service(mode === 'add' ? 'addProfile' : 'login', { name: name })
           .then(function () { openOverlay('login'); });
@@ -1108,10 +1147,12 @@
     'close-overlay': closeOverlay,
     // Straight back to the main screen, whatever opened this overlay.
     'close-all': function () {
+      var wasLogin = state.overlay === 'login';
       state.stack = [];
       state.overlay = null;
       state.detailId = null;
       render(state.returnFocusKey);
+      if (wasLogin) return abandonedLogin();
     },
     elevate: function () { return elevate(); }
   };

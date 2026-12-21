@@ -102,7 +102,10 @@ function summarizeNode(n) {
     created: n.Created && n.Created !== ZERO_TIME ? n.Created : null,
     keyExpiry: n.KeyExpiry || null,
     tags: n.Tags || [],
-    routes: n.PrimaryRoutes || []
+    routes: n.PrimaryRoutes || [],
+    // Mullvad exit nodes (Tailscale's add-on): hundreds of them, by city.
+    mullvad: /\.mullvad\.ts\.net\.?$/.test(n.DNSName || ''),
+    location: n.Location ? [n.Location.City, n.Location.Country].filter(Boolean).join(', ') : ''
   };
 }
 

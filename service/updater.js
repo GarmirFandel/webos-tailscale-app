@@ -12,6 +12,7 @@
 'use strict';
 
 var https = require('https');
+var http = require('http');
 var crypto = require('crypto');
 var fs = require('fs');
 var path = require('path');
@@ -40,8 +41,8 @@ var RELEASES_URL = 'https://api.github.com/repos/tailscale/tailscale/releases?pe
 var VERSIONS_CACHE_MS = 6 * 60 * 60 * 1000;
 var MAX_MINORS = 5;
 
-// Same content as the original install script, so boot behaves as before:
-// tailscaled gets a writable copy of resolv.conf for MagicDNS.
+// The boot script written by versions before 1.0 (and by the original
+// install script): such a plain file is replaced by the link to ours.
 var INIT_SCRIPT_BODY = [
   '#!/bin/sh',
   'export PATH=' + BIN_DIR + ':/usr/sbin:/usr/bin:/sbin:/bin',
@@ -126,7 +127,14 @@ function httpsGet(url, file, onProgress, redirects) {
       });
       res.on('error', reject);
       out.on('error', reject);
-      out.on('finish', function () { resolve(hash.digest('hex')); });
+      var cut = new Error('The download of ' + url.split('/').pop() + ' was interrupted; try again');
+      res.on('aborted', function () { reject(cut); });
+      out.on('finish', function () {
+        // A dropped connection can end the body early: say so, rather than
+        // let the checksum check call the file tampered with.
+        if (total && received !== total) reject(cut);
+        else resolve(hash.digest('hex'));
+      });
       res.pipe(out);
     });
     req.setTimeout(60000, function () { req.abort(); reject(new Error('Connection to ' + host + ' timed out')); });
@@ -360,6 +368,30 @@ function stopDaemon() {
 
 // Starts tailscaled detached from this service (which exits when idle),
 // the same way the boot script does.
+// Without a TUN device tailscaled cannot create its network interface:
+// userspace networking still joins the tailnet (the same choice the boot
+// script makes).
+function daemonArgs() {
+  return fs.existsSync('/dev/net/tun') ? [] : ['--tun=userspace-networking'];
+}
+
+// The LocalAPI answers (any HTTP reply counts).
+function localApiAnswers() {
+  return new Promise(function (resolve) {
+    var req = http.request({ socketPath: SOCKET_PATH, path: '/localapi/v0/status', method: 'GET',
+      headers: { Host: 'local-tailscaled.sock', 'Sec-Tailscale': 'localapi' } }, function (res) {
+      res.resume();
+      resolve(true);
+    });
+    req.setTimeout(5000, function () { req.abort(); resolve(false); });
+    req.on('error', function () { resolve(false); });
+    req.end();
+  });
+}
+
+// Only called with no tailscaled running. "Started" means: the socket is
+// there, the process is still alive a few seconds later and the LocalAPI
+// answers, so a version that crashes soon after starting is rolled back.
 function startDaemon() {
   return Promise.resolve().then(function () {
     if (!resolvConfMounted()) {
@@ -367,8 +399,11 @@ function startDaemon() {
       return run('mount', ['-o', 'bind', '/tmp/resolv.conf', '/etc/resolv.conf']);
     }
   }).then(function () {
-    var log = fs.openSync(DAEMON_LOG, 'a');
-    var child = childProcess.spawn(path.join(BIN_DIR, 'tailscaled'), [], {
+    // Left behind by a daemon that was killed: it would look like a running one.
+    try { fs.unlinkSync(SOCKET_PATH); } catch (e) { /* none */ }
+    // A fresh log for each start, so it does not grow without end in RAM.
+    var log = fs.openSync(DAEMON_LOG, 'w');
+    var child = childProcess.spawn(path.join(BIN_DIR, 'tailscaled'), daemonArgs(), {
       detached: true,
       stdio: ['ignore', log, log],
       env: Object.assign({}, process.env, { PATH: BIN_DIR + ':/usr/sbin:/usr/bin:/sbin:/bin' })
@@ -376,6 +411,11 @@ function startDaemon() {
     child.unref();
     fs.closeSync(log);
     return waitFor(function () { return fs.existsSync(SOCKET_PATH); }, 20000);
+  }).then(function (socket) {
+    if (!socket) return false;
+    return delay(3000).then(daemonPids).then(function (pids) {
+      return pids.length ? localApiAnswers() : false;
+    });
   });
 }
 
@@ -410,6 +450,8 @@ function performUpdate(release) {
     return run('tar', ['-xzf', archive, '-C', extracted, '--strip-components=1',
       dist + '/tailscaled', dist + '/tailscale'], { timeout: 120000 });
   }).then(function () {
+    // /tmp is in RAM: free the archive (~30 MB) before copying the binaries.
+    try { fs.unlinkSync(archive); } catch (e) { /* already gone */ }
     return binaryVersion(path.join(extracted, 'tailscale'));
   }).then(function (v) {
     if (v !== release.version) throw new Error('The downloaded binaries do not run on this TV');

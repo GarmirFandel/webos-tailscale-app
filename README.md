@@ -63,6 +63,14 @@ from your home network.
 ## Requirements
 
 - Rooted LG TV with [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel), webOS 5 or later (tested on webOS 6)
+- webOS 3.x and 4.x are not supported: their Node.js (0.12) and web engine
+  (Chromium 38/53) are too old for this app. The
+  [install script](https://github.com/GarmirFandel/webos-tailscale) works there.
+- A TV without `/dev/net/tun` runs Tailscale in userspace networking mode: the
+  TV joins the tailnet and can be reached from it, but its own apps do not
+  reach other devices, and an exit node does not carry its traffic.
+- With Tailscale's Mullvad add-on, its exit nodes are listed under their own
+  "Mullvad" filter, by location.
 
 ## Install
 

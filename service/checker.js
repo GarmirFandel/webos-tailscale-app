@@ -29,8 +29,11 @@ var CHECK_EVERY_MS = 20 * 60 * 60 * 1000; // "daily", with some slack
 // Only the system's own callers may create alerts with buttons; Homebrew
 // Channel uses the same identity for its own alerts.
 var ALERT_CALLER = 'com.webos.service.secondscreen.gateway';
-// Our Homebrew Channel repository: the same index HBC reads.
+// Our Homebrew Channel repository, and Homebrew Channel's official one.
+// When the app is in the official repository its version there counts, so
+// the notice does not come before Homebrew Channel can install the update.
 var REPO_URL = 'https://raw.githubusercontent.com/GarmirFandel/webos-tailscale-app/hbchannel-repo/apps.json';
+var OFFICIAL_REPO_URL = 'https://repo.webosbrew.org/api/apps.json';
 var HBCHANNEL_ID = 'org.webosbrew.hbchannel';
 var APP_CACHE_MS = 6 * 60 * 60 * 1000;
 
@@ -125,9 +128,16 @@ var appCache = null;
 
 function appUpdate(force) {
   if (!force && appCache && Date.now() - appCache.at < APP_CACHE_MS) return Promise.resolve(appCache.result);
-  return getJson(REPO_URL).then(function (repo) {
-    var entry = (repo.packages || []).filter(function (p) { return p.id === APP_ID; })[0];
-    var latest = entry && entry.manifest ? entry.manifest.version : null;
+  function versionIn(repo) {
+    var entry = ((repo && repo.packages) || []).filter(function (p) { return p.id === APP_ID; })[0];
+    return entry && entry.manifest ? entry.manifest.version : null;
+  }
+  return Promise.all([
+    getJson(OFFICIAL_REPO_URL).catch(function () { return null; }),
+    getJson(REPO_URL).catch(function (err) { return { error: err }; })
+  ]).then(function (r) {
+    var latest = versionIn(r[0]) || versionIn(r[1]);
+    if (!latest && r[1] && r[1].error) throw r[1].error;
     var result = {
       installed: pkg.version,
       latest: latest,
