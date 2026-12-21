@@ -154,11 +154,12 @@ function appUpdate(force) {
 function notify(update) {
   return createAlert({
     sourceId: APP_ID,
+    // Short button labels: longer ones scroll inside the button.
     message: '<b>Tailscale update available</b><br/>Tailscale ' + update.latest +
-      ' is available (this TV has ' + update.installed + ').',
+      ' is available (this TV has ' + update.installed + '). Open Tailscale Manager to install it.',
     buttons: [
       {
-        label: 'Open Tailscale Manager',
+        label: 'Open',
         onclick: 'luna://com.webos.applicationManager/launch',
         params: { id: APP_ID, params: { action: 'update' } }
       },
@@ -172,10 +173,10 @@ function notifyApp(update) {
   return createAlert({
     sourceId: APP_ID,
     message: '<b>Tailscale Manager update available</b><br/>Version ' + update.latest +
-      ' is available in Homebrew Channel (this TV has ' + update.installed + ').',
+      ' is available (this TV has ' + update.installed + '). Open Homebrew Channel to install it.',
     buttons: [
       {
-        label: 'Open Homebrew Channel',
+        label: 'Open',
         onclick: 'luna://com.webos.applicationManager/launch',
         params: { id: HBCHANNEL_ID }
       },
