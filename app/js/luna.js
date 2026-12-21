@@ -13,7 +13,13 @@
   function call(uri, params) {
     return new Promise(function (resolve, reject) {
       if (typeof PalmServiceBridge === 'undefined') {
-        if (window.MockLuna) { window.MockLuna(uri, params || {}).then(resolve, reject); return; }
+        if (window.MockLuna) {
+          window.MockLuna(uri, params || {}).then(function (res) {
+            if (res.returnValue === false) reject(new Error(res.errorText || ('Call failed: ' + uri)));
+            else resolve(res);
+          }, reject);
+          return;
+        }
         reject(new Error('Luna bus not available'));
         return;
       }

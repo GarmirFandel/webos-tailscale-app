@@ -21,9 +21,16 @@
     overlay: null,
     detailId: null,
     // Element to focus again when the overlay closes.
-    returnFocusKey: null
+    returnFocusKey: null,
+    // checkUpdate result: { installed, latest, updateAvailable } or { error }
+    update: null,
+    updateAt: 0,
+    // Install/update job from the service: { state, step, progress, error, version }
+    job: null
   };
   var pollTimer = null;
+  var jobTimer = null;
+  var UPDATE_RECHECK_MS = 30 * 60 * 1000;
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -92,8 +99,25 @@
     }).join('') + '</dl>';
   }
 
+  function isRoot() {
+    return !!(state.info && state.info.elevated);
+  }
+
   function canWrite() {
-    return !!(state.info && state.info.elevated) && !state.busy && !state.statusError;
+    return isRoot() && !state.busy && !state.statusError;
+  }
+
+  // Tailscale binaries missing (known only once checkUpdate answered).
+  function notInstalled() {
+    return !!(state.update && !state.update.error && !state.update.installed);
+  }
+
+  function versionText() {
+    var u = state.update;
+    var v = (u && u.installed) || (state.status && (state.status.version || '').split('-')[0]) || '';
+    if (!v) return '—';
+    if (!u || u.error) return v;
+    return u.updateAvailable ? v + ' · ' + u.latest + ' available' : v + ' · up to date';
   }
 
   // --- Rendering ---
@@ -111,7 +135,8 @@
 
   function renderState() {
     var label, cls;
-    if (state.statusError) { label = 'Daemon not reachable'; cls = 'state-bad'; }
+    if (notInstalled()) { label = 'Not installed'; cls = 'state-muted'; }
+    else if (state.statusError) { label = 'Not running'; cls = 'state-bad'; }
     else if (!state.status) { label = 'Loading…'; cls = 'state-muted'; }
     else {
       var s = STATES[backend()] || [backend(), 'state-muted'];
@@ -136,8 +161,12 @@
   function renderSelf() {
     var st = state.status;
     var html;
-    if (state.statusError) {
-      html = '<h2>tailscaled</h2><p class="muted">' + esc(state.statusError) + '</p>';
+    if (notInstalled()) {
+      html = '<h2>Tailscale is not installed</h2><p class="muted">Install the latest stable version from pkgs.tailscale.com. ' +
+        'It starts automatically with the TV.</p>';
+    } else if (state.statusError) {
+      html = '<h2>Tailscale is not running</h2><p class="muted">' + esc(state.statusError) + '</p>' +
+        kvList([['Version', versionText()]]);
     } else if (!st || !st.self) {
       html = '<h2>…</h2>';
     } else {
@@ -149,7 +178,7 @@
         ['DNS name', self.dnsName || '—'],
         ['Tailnet', st.tailnet.name || '—'],
         ['Exit node', exit ? exit.hostName : 'None'],
-        ['Version', (st.version || '').split('-')[0] || '—']
+        ['Version', versionText()]
       ]);
     }
     setHtml($('self-card'), html);
@@ -157,8 +186,17 @@
 
   function renderActions() {
     var w = canWrite();
-    var b = backend();
+    var b = state.statusError ? null : backend();
+    var root = isRoot() && !state.busy;
     var html = '';
+    if (notInstalled()) html += button('install', 'Install Tailscale', 'btn-primary', !root);
+    else if (state.statusError && state.update && state.update.installed &&
+             !(state.job && state.job.state === 'running')) {
+      html += button('start-daemon', 'Start Tailscale', 'btn-primary', !root);
+    }
+    if (state.update && state.update.updateAvailable) {
+      html += button('update', 'Update to ' + state.update.latest, 'btn-primary', !root);
+    }
     if (b === 'Running' || b === 'Starting') html += button('disconnect', 'Disconnect', '', !w);
     else if (b === 'Stopped') html += button('connect', 'Connect', 'btn-primary', !w);
     else if (b === 'NeedsLogin') html += button('login', 'Log in', 'btn-primary', !w);
@@ -271,6 +309,22 @@
       '" shape-rendering="crispEdges"><path fill="#000" d="' + d + '"/></svg>';
   }
 
+  function renderJob() {
+    var job = state.job || { state: 'running', step: 'Starting…' };
+    var running = job.state === 'running';
+    var installing = job.installing;
+    $('update-title').textContent = job.state === 'error'
+      ? (installing ? 'Installation failed' : 'Update failed')
+      : (installing ? 'Installing Tailscale' : 'Updating Tailscale') + (job.version ? ' ' + job.version : '');
+    $('update-step').textContent = job.state === 'error' ? job.error : (job.step || '');
+    $('update-step').className = job.state === 'error' ? 'error' : 'muted';
+    var hasBar = running && typeof job.progress === 'number';
+    $('update-progress').hidden = !hasBar;
+    if (hasBar) $('update-bar').style.width = Math.round(job.progress * 100) + '%';
+    $('update-note').hidden = !running;
+    setHtml($('update-buttons'), running ? '' : button('close-overlay', 'Close', 'btn-primary', false, ' data-default'));
+  }
+
   function renderOverlays() {
     renderPeerDetail();
     if (state.overlay === 'login') {
@@ -278,6 +332,8 @@
       $('login-url').textContent = url || 'Waiting for the login address…';
       renderQr(url || '');
     }
+    if (state.overlay === 'update') renderJob();
+    $('update-overlay').hidden = state.overlay !== 'update';
     $('peer-overlay').hidden = state.overlay !== 'peer';
     $('login-overlay').hidden = state.overlay !== 'login';
     $('logout-overlay').hidden = state.overlay !== 'logout';
@@ -350,12 +406,60 @@
     });
   }
 
-  function refresh() {
+  // Installed vs latest version. Cheap for the service (it caches the
+  // release index), but it runs the tailscale binary: not on every poll.
+  function loadUpdate(force) {
+    state.updateAt = Date.now();
+    return Luna.service('checkUpdate', { force: !!force })
+      .then(function (res) { state.update = res; })
+      .catch(function (err) {
+        state.update = { error: err.message, installed: state.update && state.update.installed };
+      });
+  }
+
+  function updateDue() {
+    return !state.update || Date.now() - state.updateAt > UPDATE_RECHECK_MS;
+  }
+
+  function refresh(forceUpdateCheck) {
     clearTimeout(pollTimer);
-    return Promise.all([loadInfo(), loadStatus()]).then(function () {
+    var tasks = [loadInfo(), loadStatus()];
+    if (forceUpdateCheck === true || updateDue()) tasks.push(loadUpdate(forceUpdateCheck === true));
+    return Promise.all(tasks).then(function () {
       render();
       var fast = state.overlay === 'login' || state.overlay === 'peer';
       if (!document.hidden) pollTimer = setTimeout(refresh, fast ? POLL_FAST_MS : POLL_MS);
+    });
+  }
+
+  // --- Install / update job ---
+
+  function pollJob() {
+    clearTimeout(jobTimer);
+    return Luna.service('updateStatus').then(function (res) {
+      var installing = state.job && state.job.installing;
+      state.job = res.job;
+      state.job.installing = installing;
+      if (res.job.state === 'running') {
+        if (state.overlay !== 'update') openOverlay('update');
+        else render();
+        jobTimer = setTimeout(pollJob, 1000);
+      } else if (state.overlay === 'update') {
+        // Finished: the installed version and the daemon state changed.
+        return refresh(true);
+      }
+    }).catch(function (err) {
+      state.job = { state: 'error', error: err.message };
+      render();
+    });
+  }
+
+  function startJob(installing) {
+    state.job = { state: 'running', step: 'Starting…', installing: installing };
+    openOverlay('update');
+    return Luna.service('startUpdate').then(pollJob).catch(function (err) {
+      state.job = { state: 'error', error: err.message, installing: installing };
+      render();
     });
   }
 
@@ -387,7 +491,18 @@
         return Luna.service('login').then(function () { openOverlay('login'); });
       });
     },
-    refresh: function () { return runAction(function () {}); },
+    refresh: function () {
+      state.busy = true;
+      state.actionError = null;
+      render();
+      return refresh(true).then(function () { state.busy = false; render('refresh'); });
+    },
+    install: function () { return startJob(true); },
+    update: function () { return startJob(false); },
+    'start-daemon': function () {
+      return runAction(function () { return Luna.service('startDaemon'); })
+        .then(function () { render('refresh'); });
+    },
     peer: function (el) { openOverlay('peer', { detailId: el.getAttribute('data-id') }); },
     'exit-use': function () { return setExitNode(state.detailId); },
     'exit-stop': function () { return setExitNode(''); },
@@ -424,10 +539,17 @@
   window.App = {
     // Back key: close the open overlay first; otherwise nav.js exits the app.
     onBack: function () {
+      // An install/update cannot be cancelled: keep its screen until it ends.
+      if (state.overlay === 'update' && state.job && state.job.state === 'running') return true;
       if (state.overlay) { closeOverlay(); return true; }
       return false;
     }
   };
 
-  refresh();
+  // A job may still be running if the app was closed and reopened.
+  refresh().then(function () {
+    return Luna.service('updateStatus').then(function (res) {
+      if (res.job && res.job.state === 'running') pollJob();
+    }).catch(function () {});
+  });
 })();

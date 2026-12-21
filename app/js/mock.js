@@ -11,6 +11,20 @@
   var loggedOut = false;
   var exitNodeId = '';
   var loginStarted = false;
+  // ?mock=missing in the URL simulates a TV without Tailscale.
+  var installed = /mock=missing/.test(location.search) ? null : '1.106.6';
+  var jobStart = 0;
+  var JOB_MS = 6000;
+
+  function jobRunning() { return jobStart && Date.now() - jobStart < JOB_MS; }
+
+  function mockJob() {
+    if (!jobStart) return { state: 'idle' };
+    var t = (Date.now() - jobStart) / JOB_MS;
+    if (t >= 1) { installed = '1.108.0'; return { state: 'done', step: 'Tailscale 1.108.0 is installed', version: '1.108.0' }; }
+    if (t < 0.6) return { state: 'running', step: 'Downloading Tailscale 1.108.0…', progress: t / 0.6, version: '1.108.0' };
+    return { state: 'running', step: t < 0.8 ? 'Verifying the download…' : 'Starting Tailscale…', progress: null, version: '1.108.0' };
+  }
 
   var ago = function (min) { return new Date(Date.now() - min * 60000).toISOString(); };
   var peer = function (name, os, ip, online, lastSeenMin, extra) {
@@ -48,6 +62,13 @@
         else if (method === 'setRunning') { running = params.running; resolve({ returnValue: true }); }
         else if (method === 'login') { loginStarted = true; resolve({ returnValue: true }); }
         else if (method === 'setExitNode') { exitNodeId = params.id; resolve({ returnValue: true }); }
+        else if (method === 'checkUpdate') resolve({
+          returnValue: true, installed: installed, latest: '1.108.0', arch: 'arm64',
+          updateAvailable: !!installed && installed !== '1.108.0'
+        });
+        else if (method === 'startUpdate') { jobStart = Date.now(); resolve({ returnValue: true, job: mockJob() }); }
+        else if (method === 'updateStatus') resolve({ returnValue: true, job: mockJob() });
+        else if (method === 'status' && (!installed || jobRunning())) resolve({ returnValue: false, errorText: 'tailscaled is not running' });
         else if (method === 'status') resolve({
           returnValue: true,
           backendState: loggedOut ? 'NeedsLogin' : (running ? 'Running' : 'Stopped'),

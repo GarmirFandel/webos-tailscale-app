@@ -15,6 +15,7 @@ var Service = require('webos-service');
 var http = require('http');
 var fs = require('fs');
 var pkg = require('./package.json');
+var updater = require('./updater');
 
 var service = new Service(pkg.name);
 
@@ -195,6 +196,47 @@ register('login', function () {
 register('logout', function () {
   return localApi('POST', 'logout').then(function () { return {}; });
 });
+
+// --- Install / update ---
+
+// Installed vs latest stable version ({force:true} skips the 30 min cache).
+register('checkUpdate', function (params) {
+  return updater.checkUpdate(!!params.force);
+});
+
+// Starts installing/updating to the latest stable version in the
+// background; poll updateStatus for progress.
+register('startUpdate', function () {
+  return updater.startUpdate(holdService).then(function (job) { return { job: job }; });
+});
+
+register('updateStatus', function () {
+  return { job: updater.getJob() };
+});
+
+// Starts tailscaled when the binaries are installed but it is not running.
+register('startDaemon', function () {
+  return updater.startDaemon();
+});
+
+// Keeps this service process alive (webos-service exits it after a few idle
+// seconds) until the returned function is called.
+function holdService() {
+  var activity = null;
+  var released = false;
+  try {
+    service.activityManager.create('tailscale-update', function (a) {
+      activity = a;
+      if (released) service.activityManager.complete(activity);
+    });
+  } catch (e) { /* best effort */ }
+  return function () {
+    released = true;
+    if (activity) {
+      try { service.activityManager.complete(activity); } catch (e) { /* ignore */ }
+    }
+  };
+}
 
 // Exits so that the next call starts a fresh process (needed after
 // elevate-service, which only takes effect on a new process).

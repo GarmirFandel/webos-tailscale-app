@@ -64,6 +64,17 @@
     </div>
   </div>
 
+  <!-- Install / update progress -->
+  <div id="update-overlay" class="overlay" hidden>
+    <div class="overlay-box">
+      <h2 id="update-title"></h2>
+      <p id="update-step" class="muted"></p>
+      <div id="update-progress" class="progress" hidden><div id="update-bar" class="progress-bar"></div></div>
+      <p id="update-note" class="muted small">Tailscale is offline for a few seconds while it restarts.</p>
+      <div id="update-buttons" class="overlay-buttons"></div>
+    </div>
+  </div>
+
   <script src="js/vendor/qrcode.js"></script>
   <script src="js/mock.js"></script>
   <script src="js/luna.js"></script>

@@ -224,6 +224,19 @@ h1, h2 { margin: 0; font-weight: 600; }
 .detail-head .tag { margin: 0 0 0 20px; }
 .note { margin: 28px 0 0; color: var(--muted); font-size: 22px; }
 
+.progress {
+  height: 12px;
+  margin: 28px auto 0;
+  width: 720px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.progress-bar { height: 100%; width: 0; background: var(--text); }
+#update-step { margin: 8px 0 0; }
+#update-step.error { font-size: 26px; }
+#update-note { margin: 28px 0 0; }
+
 /* Black on white with a quiet zone, as scanners expect. */
 .qr {
   width: 400px;
