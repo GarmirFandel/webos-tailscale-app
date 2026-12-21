@@ -12,9 +12,10 @@
   var APP_MANAGER_LAUNCH = 'luna://com.webos.applicationManager/launch';
   var HBCHANNEL_ID = 'org.webosbrew.hbchannel';
   var KEY_EXPIRY_WARN_DAYS = 14;
-  // Health messages that webOS always causes and nobody can act on: /etc is
-  // read-only (DNS configuration) and the kernel lacks some iptables targets.
-  var WEBOS_HEALTH = /read-only file system|iptables|ip6tables/i;
+  // Health messages nobody can act on from here: /etc is read-only on webOS
+  // (DNS configuration), the kernel lacks some iptables targets, and the app
+  // never accepts subnet routes (they would cut the TV off its own LAN).
+  var WEBOS_HEALTH = /read-only file system|iptables|ip6tables|accept-routes/i;
   var ELEVATE_CMD = '/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/elevate-service com.garmirfandel.tailscale.service';
 
   var state = {
