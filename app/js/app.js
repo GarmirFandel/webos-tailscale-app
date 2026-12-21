@@ -109,9 +109,10 @@
     return isRoot() && !state.busy && !state.statusError;
   }
 
-  // Tailscale binaries missing (known only once checkUpdate answered).
+  // Tailscale binaries missing: known only once checkUpdate answered as root
+  // (without root the service is jailed and cannot see them).
   function notInstalled() {
-    return !!(state.update && !state.update.error && !state.update.installed);
+    return !!(state.update && !state.update.error && state.update.root && !state.update.installed);
   }
 
   function versionText() {
@@ -539,7 +540,11 @@
       return Luna.call(HBCHANNEL_EXEC, { command: ELEVATE_CMD })
         // The new permissions only apply to a fresh service process.
         .then(function () { return Luna.service('restart').catch(function () {}); })
-        .then(function () { return delay(1500); });
+        .then(function () {
+          // Re-check what is installed, now that the service can see it.
+          state.update = null;
+          return delay(1500);
+        });
     });
   }
 

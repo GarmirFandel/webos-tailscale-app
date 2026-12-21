@@ -173,6 +173,9 @@ function checkUpdate(force) {
     var installed = r[0];
     var latest = r[1];
     return {
+      // Without root the service runs jailed and cannot see the binaries:
+      // `installed` is then unknown, not "missing".
+      root: process.getuid() === 0,
       installed: installed,
       latest: latest.version,
       arch: latest.arch,
@@ -184,10 +187,14 @@ function checkUpdate(force) {
 
 // --- Daemon control ---
 
+// /etc/resolv.conf is a symlink on webOS (to /var/lib/misc/resolv.conf), and
+// /proc/mounts lists the resolved path.
 function resolvConfMounted() {
   try {
+    var target = fs.realpathSync('/etc/resolv.conf');
     return fs.readFileSync('/proc/mounts', 'utf8').split('\n').some(function (l) {
-      return l.split(' ')[1] === '/etc/resolv.conf';
+      var mountPoint = l.split(' ')[1];
+      return mountPoint === target || mountPoint === '/etc/resolv.conf';
     });
   } catch (e) { return false; }
 }

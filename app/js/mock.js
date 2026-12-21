@@ -69,7 +69,7 @@
         else if (method === 'getSettings') resolve({ returnValue: true, notify: notifyOn, lastCheck: null, scheduled: true });
         else if (method === 'setSettings') { notifyOn = params.notify; resolve({ returnValue: true, notify: notifyOn }); }
         else if (method === 'checkUpdate') resolve({
-          returnValue: true, installed: installed, latest: '1.108.0', arch: 'arm64',
+          returnValue: true, root: rooted, installed: rooted ? installed : null, latest: '1.108.0', arch: 'arm64',
           updateAvailable: !!installed && installed !== '1.108.0'
         });
         else if (method === 'startUpdate') { jobStart = Date.now(); resolve({ returnValue: true, job: mockJob() }); }
