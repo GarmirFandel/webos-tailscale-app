@@ -14,6 +14,7 @@
   // ?mock=missing in the URL simulates a TV without Tailscale.
   var installed = /mock=missing/.test(location.search) ? null : '1.106.6';
   var jobStart = 0;
+  var selfName = 'living-room-tv';
   var jobTarget = '1.108.0';
   var notifyOn = true;
   var bootOn = true;
@@ -82,7 +83,7 @@
         }
         else if (method === 'setRunning') { running = params.running; resolve({ returnValue: true }); }
         else if (method === 'login') { loginStarted = true; resolve({ returnValue: true }); }
-        else if (method === 'setExitNode') { exitNodeId = params.id; resolve({ returnValue: true }); }
+        else if (method === 'setExitNode') { setTimeout(function () { exitNodeId = params.id; }, 2000); resolve({ returnValue: true }); }
         else if (method === 'exec') { rooted = true; resolve({ returnValue: true }); }
         else if (method === 'getSettings') resolve({ returnValue: true, notify: notifyOn, lastCheck: null, scheduled: true, bootStart: installed ? bootOn : null });
         else if (method === 'setSettings') {
@@ -90,8 +91,9 @@
           if (typeof params.bootStart === 'boolean') bootOn = params.bootStart;
           resolve({ returnValue: true, notify: notifyOn, bootStart: bootOn });
         }
-        else if (method === 'getName') resolve({ returnValue: true, name: '', current: 'living-room-tv', suggested: 'lg-oled55c15la' });
-        else if (method === 'setName') resolve({ returnValue: true, name: params.name });
+        else if (method === 'getName') resolve({ returnValue: true, name: '', current: selfName, suggested: 'lg-oled55c15la' });
+        // Like the TV: the new name shows up a few seconds later.
+        else if (method === 'setName') { setTimeout(function () { selfName = params.name; }, 3000); resolve({ returnValue: true, name: params.name }); }
         else if (method === 'profiles') resolve({
           returnValue: true, currentId: loggedOut ? '' : currentProfile,
           profiles: profiles.map(function (p) { return Object.assign({ current: !loggedOut && p.id === currentProfile }, p); })
@@ -130,7 +132,7 @@
           authURL: loggedOut && loginStarted ? 'https://login.tailscale.com/a/0123456789abcd' : '',
           version: '1.106.6-mock',
           tailnet: { name: (profiles.filter(function (p) { return p.id === currentProfile; })[0] || {}).tailnet || '', magicDNSSuffix: 'example.ts.net' },
-          self: peer('living-room-tv', 'linux', '100.101.102.103', true, 0,
+          self: peer(selfName, 'linux', '100.101.102.103', true, 0,
             warn ? { keyExpiry: new Date(Date.now() + 5 * 86400000).toISOString() } : {}),
           peers: peers(),
           exitNodeId: exitNodeId,

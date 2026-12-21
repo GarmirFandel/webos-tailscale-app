@@ -44,6 +44,9 @@
     versions: null,
     // Version waiting for confirmation
     pickVersion: null,
+    // Action in progress, shown with a spinner: { key, label }
+    pending: null,
+    nameSaving: false,
     // Name dialog: 'login' | 'add' | 'rename'
     nameMode: null,
     detailId: null,
@@ -176,9 +179,22 @@
     if (el.__html !== html) { el.innerHTML = html; el.__html = html; }
   }
 
+  // Spinning circle, in place of an icon while something is in progress.
+  function spinner(cls) {
+    return '<span class="spinner' + (cls ? ' ' + cls : '') + '"></span>';
+  }
+
+  // The action in progress: { key, label }. Its control shows the spinner and
+  // keeps the focus (it is not disabled like the other buttons meanwhile).
+  function isPending(key) {
+    return !!(state.pending && state.pending.key === key);
+  }
+
   function button(key, label, cls, disabled, extra) {
+    var pending = isPending(key);
     return '<button class="btn ' + (cls || '') + ' focusable" data-key="' + key + '" data-action="' + key + '"' +
-      (disabled ? ' disabled' : '') + (extra || '') + '>' + icon(BUTTON_ICONS[key]) + esc(label) + '</button>';
+      (disabled && !pending ? ' disabled' : '') + (extra || '') + '>' +
+      (pending ? spinner() + esc(state.pending.label) : icon(BUTTON_ICONS[key]) + esc(label)) + '</button>';
   }
 
   // Logged in = any state except NeedsLogin/NoState.
@@ -246,10 +262,13 @@
     var b = state.statusError ? null : backend();
     var html;
     if (b === 'Running' || b === 'Starting' || b === 'Stopped') {
-      var on = b !== 'Stopped';
+      var pending = isPending('conn-toggle') || isPending('connect');
+      var on = pending ? state.pending.on : b !== 'Stopped';
+      if (pending) { label = state.pending.label; cls = 'state-warn'; }
+      var spin = pending || b === 'Starting';
       html = '<button class="conn focusable ' + cls + '" role="switch" aria-checked="' + on +
-        '" data-key="conn-toggle" data-action="conn-toggle"' + (canWrite() ? '' : ' disabled') + '>' + esc(label) +
-        '<span class="switch' + (on ? ' on' : '') + '"><span class="knob"></span></span></button>';
+        '" data-key="conn-toggle" data-action="conn-toggle"' + (canWrite() || pending ? '' : ' disabled') + '>' + esc(label) +
+        '<span class="switch' + (on ? ' on' : '') + '"><span class="knob">' + (spin ? spinner() : '') + '</span></span></button>';
     } else {
       html = '<div class="state ' + cls + '"><span class="state-dot"></span>' + esc(label) + '</div>';
     }
@@ -352,11 +371,14 @@
 
   function accountRow(p, w, isDefault) {
     var letter = (p.displayName || p.name || '?').charAt(0).toUpperCase();
+    var pending = isPending('profile-' + p.id);
+    var desc = pending ? state.pending.label : (p.tailnet && p.tailnet !== p.name ? p.tailnet : '');
     return '<button class="toggle account focusable" data-key="profile-' + esc(p.id) + '" data-action="profile" data-id="' +
-      esc(p.id) + '"' + (w || p.current ? '' : ' disabled') + (isDefault ? ' data-default' : '') + '>' + checkSlot(p.current) + '<span class="avatar' +
+      esc(p.id) + '"' + (w || p.current || pending ? '' : ' disabled') + (isDefault ? ' data-default' : '') + '>' +
+      (pending ? '<span class="check-slot">' + spinner('check') + '</span>' : checkSlot(p.current)) + '<span class="avatar' +
       (p.current ? ' current' : '') + '">' + esc(letter) +
       '</span><span class="toggle-text"><span class="toggle-label">' + esc(p.name) + '</span>' +
-      (p.tailnet && p.tailnet !== p.name ? '<span class="toggle-desc">' + esc(p.tailnet) + '</span>' : '') +
+      (desc ? '<span class="toggle-desc">' + esc(desc) + '</span>' : '') +
       '</span></button>';
   }
 
@@ -392,7 +414,7 @@
     var v = state.versions;
     var root = isRoot() && !state.busy;
     var html = '';
-    if (!v || v.loading) html = '<p class="note">Loading the versions…</p>';
+    if (!v || v.loading) html = '<p class="note">' + spinner() + 'Loading the versions…</p>';
     else if (v.error) html = '<p class="note">Cannot load the versions: ' + esc(v.error) + '</p>';
     else {
       var installed = (state.update && state.update.installed) || v.installed;
@@ -444,16 +466,16 @@
         '<span class="toggle-label">Device name</span><span class="toggle-desc">' + esc(state.status.self.hostName) +
         ' · the name of this TV in the tailnet</span></span>' + icon('chevron', 'chevron') + '</button>';
     }
-    if (s.bootStart !== null && s.bootStart !== undefined) {
-      html += toggle('toggle-boot', 'Start with the TV', 'Tailscale starts by itself when the TV turns on.', s.bootStart, !root);
-    }
-    html += toggle('toggle-notify', 'Update notifications',
-      'A TV notification when Tailscale or this app has a new version.', s.notify, !root);
     if (!notInstalled() && state.update && state.update.installed) {
       html += '<button class="toggle focusable" data-key="versions" data-action="versions"><span class="toggle-text">' +
         '<span class="toggle-label">Tailscale version</span><span class="toggle-desc">' +
         esc(state.update.installed) + ' installed · choose another version</span></span>' + icon('chevron', 'chevron') + '</button>';
     }
+    if (s.bootStart !== null && s.bootStart !== undefined) {
+      html += toggle('toggle-boot', 'Start with the TV', 'Tailscale starts by itself when the TV turns on.', s.bootStart, !root);
+    }
+    html += toggle('toggle-notify', 'Update notifications',
+      'A TV notification when Tailscale or this app has a new version.', s.notify, !root);
     setHtml($('settings-toggles'), html);
 
     var buttons = button('check-updates', 'Check for updates', '', state.busy);
@@ -606,7 +628,9 @@
     var buttons = '';
     if (p.exitNode) buttons += button('exit-stop', 'Stop using as exit node', 'btn-primary', !w, ' data-default');
     else if (p.exitNodeOption) buttons += button('exit-use', 'Use as exit node', 'btn-primary', !w || !p.online, ' data-default');
-    buttons += button('ping', pinging ? 'Pinging…' : 'Ping', '', !p.online || !!state.statusError || pinging);
+    if (pinging) state.pending = { key: 'ping', label: 'Pinging…' };
+    buttons += button('ping', 'Ping', '', !p.online || !!state.statusError || pinging);
+    if (pinging) state.pending = null;
     buttons += button('qr', state.showQr ? 'Hide QR code' : 'QR code', '', !ip);
     buttons += button('close-overlay', 'Close', '', false, p.exitNodeOption ? '' : ' data-default');
     setHtml($('peer-buttons'), buttons);
@@ -661,7 +685,7 @@
     renderPeerDetail();
     if (state.overlay === 'login') {
       var url = state.status && state.status.authURL;
-      $('login-url').textContent = url || 'Waiting for the login address…';
+      setHtml($('login-url'), url ? esc(url) : spinner() + 'Waiting for the login address…');
       renderQr($('login-qr'), url || '');
     }
     if (state.overlay === 'update') renderJob();
@@ -887,21 +911,54 @@
 
   // While busy the buttons are disabled and lose focus: afterwards focus
   // the button that replaced the one pressed.
+  // runAction with a spinner on the control that started it.
+  function runPending(pending, fn) {
+    if (state.pending) return Promise.resolve();
+    state.pending = pending;
+    return runAction(fn).then(function () { state.pending = null; render(); });
+  }
+
+  // Refresh about every second until cond() holds (the change is visible), or ms.
+  function waitFor(cond, ms) {
+    var end = Date.now() + ms;
+    function step() {
+      return refresh().then(function () {
+        if (cond() || Date.now() > end) return;
+        return new Promise(function (r) { setTimeout(r, 1000); }).then(step);
+      });
+    }
+    return new Promise(function (r) { setTimeout(r, 500); }).then(step);
+  }
+
   function setExitNode(id) {
     var inOverlay = state.overlay === 'peer';
     var nextKey = inOverlay ? (id ? 'exit-stop' : 'exit-use') : 'settings';
-    return runAction(function () { return Luna.service('setExitNode', { id: id }); })
-      .then(function () { render(nextKey); });
+    return runPending({ key: id ? 'exit-use' : 'exit-stop', label: id ? 'Connecting…' : 'Stopping…' }, function () {
+      return Luna.service('setExitNode', { id: id }).then(function () {
+        return waitFor(function () { return state.status && (state.status.exitNodeId || '') === (id || ''); }, 10000);
+      });
+    }).then(function () { render(nextKey); });
+  }
+
+  function setRunning(key, on) {
+    return runPending({ key: key, label: on ? 'Connecting…' : 'Disconnecting…', on: on }, function () {
+      return Luna.service('setRunning', { running: on }).then(function () {
+        return waitFor(function () {
+          var b = backend();
+          return on ? b !== 'Starting' && b !== 'Stopped' : b === 'Stopped';
+        }, 15000);
+      });
+    });
   }
 
   var ACTIONS = {
     connect: function () {
-      return runAction(function () { return Luna.service('setRunning', { running: true }); })
-        .then(function () { render('conn-toggle'); });
+      return setRunning('connect', true).then(function () { render('conn-toggle'); });
     },
     'conn-toggle': function () {
+      if (state.pending) return;
       var on = backend() === 'Stopped';
-      return runAction(function () { return Luna.service('setRunning', { running: on }); })
+      return setRunning('conn-toggle', on)
         // Turned off: the big Connect button is the obvious next step.
         .then(function () { render(on ? 'conn-toggle' : 'connect'); });
     },
@@ -928,7 +985,14 @@
       var id = el.getAttribute('data-id');
       if (state.profiles && state.profiles.currentId === id) return;
       var fromSwitch = state.overlay === 'switch-account';
-      return runAction(function () { return Luna.service('switchProfile', { id: id }); })
+      return runPending({ key: 'profile-' + id, label: 'Switching…' }, function () {
+        return Luna.service('switchProfile', { id: id }).then(function () {
+          return waitFor(function () {
+            var b = backend();
+            return state.profiles && state.profiles.currentId === id && b !== 'Starting' && b !== 'NoState';
+          }, 15000);
+        });
+      })
         .then(function () {
           if (fromSwitch) { state.overlay = null; state.stack = []; render('conn-toggle'); }
           else render('profile-' + id);
@@ -943,15 +1007,27 @@
       $('name-error').hidden = !err;
       $('name-error').textContent = err;
       if (err) { render('name-input'); return; }
+      if (state.nameSaving) return;
       var mode = state.nameMode;
+      var btn = $('name-save'), btnLabel = btn.textContent;
+      state.nameSaving = true;
+      btn.innerHTML = spinner() + (mode === 'rename' ? 'Saving…' : 'Please wait…');
+      function done() { state.nameSaving = false; btn.textContent = btnLabel; }
       if (mode === 'rename') {
-        return runAction(function () { return Luna.service('setName', { name: name }); })
-          .then(function () { if (!state.actionError) closeOverlay(); else showNameError(); });
+        // Close only once the new name is in the TV card (it goes through Tailscale's servers).
+        return runAction(function () {
+          return Luna.service('setName', { name: name }).then(function () {
+            return waitFor(function () {
+              var me = state.status && state.status.self;
+              return !!me && me.hostName.toLowerCase() === name.toLowerCase();
+            }, 15000);
+          });
+        }).then(function () { done(); if (!state.actionError) closeOverlay(); else showNameError(); });
       }
       return runAction(function () {
         return Luna.service(mode === 'add' ? 'addProfile' : 'login', { name: name })
           .then(function () { openOverlay('login'); });
-      }).then(function () { if (state.overlay === 'name' && state.actionError) showNameError(); });
+      }).then(function () { done(); if (state.overlay === 'name' && state.actionError) showNameError(); });
     },
     reauth: function () {
       return runAction(function () {
@@ -960,10 +1036,12 @@
     },
     login: function () { openName('login'); },
     'check-updates': function () {
+      if (state.pending) return;
+      state.pending = { key: 'check-updates', label: 'Checking…' };
       state.busy = true;
       state.actionError = null;
       render();
-      return refresh(true).then(function () { state.busy = false; render('check-updates'); });
+      return refresh(true).then(function () { state.busy = false; state.pending = null; render('check-updates'); });
     },
     settings: function () { openOverlay('settings'); },
     'open-hbc': function () {

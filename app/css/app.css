@@ -168,6 +168,31 @@ h1, h2 { margin: 0; font-weight: 600; }
 .warn p { margin: 0; }
 .warn p + p { margin-top: 8px; }
 
+/* Progress: a turning ring in place of an icon. */
+.spinner {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 1.05em;
+  height: 1.05em;
+  margin-right: 14px;
+  vertical-align: -0.17em;
+  border: 3px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.switch .knob .spinner {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  color: #555;
+}
+.check-slot .spinner { width: 30px; height: 30px; margin: 2px; vertical-align: top; color: var(--muted); }
+
 /* Line icons, drawn in app.js; they take the text color. */
 .icon {
   width: 1.05em;
