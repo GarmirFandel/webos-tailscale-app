@@ -250,11 +250,33 @@
     setHtml($('peer-buttons'), buttons);
   }
 
+  // QR code as an SVG path, regenerated only when the URL changes.
+  function renderQr(url) {
+    var box = $('login-qr');
+    if (box.__url === url) return;
+    box.__url = url;
+    box.hidden = !url;
+    if (!url) { box.innerHTML = ''; return; }
+    var qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    var n = qr.getModuleCount();
+    var d = '';
+    for (var r = 0; r < n; r++) {
+      for (var c = 0; c < n; c++) {
+        if (qr.isDark(r, c)) d += 'M' + c + ' ' + r + 'h1v1h-1z';
+      }
+    }
+    box.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + n + ' ' + n +
+      '" shape-rendering="crispEdges"><path fill="#000" d="' + d + '"/></svg>';
+  }
+
   function renderOverlays() {
     renderPeerDetail();
     if (state.overlay === 'login') {
       var url = state.status && state.status.authURL;
       $('login-url').textContent = url || 'Waiting for the login address…';
+      renderQr(url || '');
     }
     $('peer-overlay').hidden = state.overlay !== 'peer';
     $('login-overlay').hidden = state.overlay !== 'login';

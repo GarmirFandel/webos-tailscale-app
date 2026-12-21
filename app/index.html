@@ -42,7 +42,8 @@
   <div id="login-overlay" class="overlay" hidden>
     <div class="overlay-box">
       <h2>Log in to Tailscale</h2>
-      <p class="muted">Open this address on your phone or computer:</p>
+      <p class="muted">Scan the code with your phone, or open this address:</p>
+      <div id="login-qr" class="qr"></div>
       <p id="login-url" class="login-url"></p>
       <p class="muted small">This screen closes by itself once the login is complete.</p>
       <div class="overlay-buttons">
@@ -63,6 +64,7 @@
     </div>
   </div>
 
+  <script src="js/vendor/qrcode.js"></script>
   <script src="js/mock.js"></script>
   <script src="js/luna.js"></script>
   <script src="js/nav.js"></script>

@@ -1,8 +1,9 @@
 /* 10-foot UI: fixed 1920x1080 canvas, large type, strong focus ring.
  * Neutral, minimal look: graphite surfaces, white primary actions,
  * monospace addresses.
- * webOS 6 runs Chromium 79: no `gap` on flex containers (grid gap is fine),
- * so flex layouts use margins instead. */
+ * webOS 6 runs Chromium 79: no `gap` on flex containers (grid gap is fine,
+ * flex layouts use margins) and no `inset` shorthand. No zoom/transition
+ * on focus: it is not smooth on the TV. */
 
 [hidden] { display: none !important; }
 
@@ -130,7 +131,6 @@ h1, h2 { margin: 0; font-weight: 600; }
   text-align: left;
   cursor: pointer;
   outline: none;
-  transition: transform 0.12s, box-shadow 0.12s;
 }
 .btn-primary { background: #f2f2f2; border-color: #f2f2f2; color: #121212; }
 .btn-danger { color: #ff8a8a; border-color: #5a2a2a; background: #2a1717; }
@@ -139,7 +139,6 @@ h1, h2 { margin: 0; font-weight: 600; }
 .focusable:focus {
   outline: none;
   box-shadow: 0 0 0 4px var(--bg), 0 0 0 8px var(--focus);
-  transform: scale(1.02);
 }
 
 /* --- Peers --- */
@@ -169,7 +168,6 @@ h1, h2 { margin: 0; font-weight: 600; }
   padding: 22px 24px;
   cursor: pointer;
   outline: none;
-  transition: transform 0.12s, box-shadow 0.12s;
 }
 .peer.offline .peer-name, .peer.offline .peer-meta { opacity: 0.55; }
 .peer-head { display: flex; align-items: center; }
@@ -196,7 +194,10 @@ h1, h2 { margin: 0; font-weight: 600; }
 /* --- Overlays --- */
 .overlay {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 1920px;
+  height: 1080px;
   background: rgba(0, 0, 0, 0.8);
   display: flex;
   align-items: center;
@@ -223,10 +224,19 @@ h1, h2 { margin: 0; font-weight: 600; }
 .detail-head .tag { margin: 0 0 0 20px; }
 .note { margin: 28px 0 0; color: var(--muted); font-size: 22px; }
 
+/* Black on white with a quiet zone, as scanners expect. */
+.qr {
+  width: 400px;
+  height: 400px;
+  margin: 28px auto 0;
+  padding: 20px;
+  background: #ffffff;
+  border-radius: 12px;
+}
+.qr svg { display: block; width: 100%; height: 100%; }
 .login-url {
   font-family: var(--mono);
-  font-size: 36px;
-  font-weight: 600;
+  font-size: 26px;
   word-break: break-all;
-  margin: 28px 0;
+  margin: 24px 0;
 }

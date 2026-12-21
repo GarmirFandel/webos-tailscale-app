@@ -66,6 +66,12 @@
     }
   });
 
+  // A pointer click on empty space would blur the focused element and leave
+  // the arrow keys with nothing to start from: keep the current focus.
+  document.addEventListener('mousedown', function (e) {
+    if (!(e.target.closest && e.target.closest('.focusable'))) e.preventDefault();
+  });
+
   document.addEventListener('mouseover', function (e) {
     var el = e.target.closest && e.target.closest('.focusable');
     if (el && el !== document.activeElement) el.focus({ preventScroll: true });

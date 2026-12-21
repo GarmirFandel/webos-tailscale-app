@@ -6,9 +6,11 @@
   "scripts": {
     "icons": "node tools/make-icons.js",
     "package": "ares-package app service -o dist",
-    "deploy": "bash tools/deploy.sh"
+    "deploy": "bash tools/deploy.sh",
+    "vendor": "node -e \"require('fs').copyFileSync('node_modules/qrcode-generator/dist/qrcode.js','app/js/vendor/qrcode.js')\""
   },
   "devDependencies": {
-    "@webos-tools/cli": "^3.1.0"
+    "@webos-tools/cli": "^3.1.0",
+    "qrcode-generator": "^2.0.4"
   }
 }

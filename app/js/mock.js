@@ -10,6 +10,7 @@
   var running = true;
   var loggedOut = false;
   var exitNodeId = '';
+  var loginStarted = false;
 
   var ago = function (min) { return new Date(Date.now() - min * 60000).toISOString(); };
   var peer = function (name, os, ip, online, lastSeenMin, extra) {
@@ -45,11 +46,12 @@
         if (method === 'getInfo') resolve({ returnValue: true, serviceVersion: 'mock', uid: 0, elevated: true, daemonSocket: true });
         else if (method === 'logout') { running = false; loggedOut = true; exitNodeId = ''; resolve({ returnValue: true }); }
         else if (method === 'setRunning') { running = params.running; resolve({ returnValue: true }); }
+        else if (method === 'login') { loginStarted = true; resolve({ returnValue: true }); }
         else if (method === 'setExitNode') { exitNodeId = params.id; resolve({ returnValue: true }); }
         else if (method === 'status') resolve({
           returnValue: true,
           backendState: loggedOut ? 'NeedsLogin' : (running ? 'Running' : 'Stopped'),
-          authURL: '',
+          authURL: loggedOut && loginStarted ? 'https://login.tailscale.com/a/0123456789abcd' : '',
           version: '1.106.6-mock',
           tailnet: { name: 'example.github', magicDNSSuffix: 'example.ts.net' },
           self: peer('living-room-tv', 'linux', '100.101.102.103', true),
