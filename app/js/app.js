@@ -488,7 +488,7 @@
     var older = latest && v !== latest;
     $('version-confirm-title').textContent = t('Install Tailscale {v}?', { v: v });
     $('version-confirm-text').textContent = older
-      ? t('This replaces the installed version with an older one, without the security fixes of {latest}. Tailscale is offline for a few seconds; if {v} does not start, the current version is restored. You will not be notified about {latest} again, only about newer versions.', { v: v, latest: latest })
+      ? t('Are you sure you want to install an older version? You will get a notification at the next Tailscale update.')
       : t('Tailscale is offline for a few seconds while it restarts.');
     setHtml($('version-confirm-buttons'),
       button('close-overlay', t('Cancel'), '', false, ' data-default') +

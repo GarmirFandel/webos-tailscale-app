@@ -37,7 +37,7 @@ I18N.add('es', {
   "The latest patch of each recent stable version, from pkgs.tailscale.com.": "El último parche de cada versión estable reciente, desde pkgs.tailscale.com.",
   "Same as the TV": "Igual que el televisor",
   "Install Tailscale {v}?": "¿Instalar Tailscale {v}?",
-  "This replaces the installed version with an older one, without the security fixes of {latest}. Tailscale is offline for a few seconds; if {v} does not start, the current version is restored. You will not be notified about {latest} again, only about newer versions.": "La versión instalada se sustituye por una más antigua, sin las correcciones de seguridad de la {latest}. Tailscale queda desconectado unos segundos; si la {v} no se inicia, se restaura la versión actual. No se te volverá a avisar de la {latest}, solo de versiones más nuevas.",
+  "Are you sure you want to install an older version? You will get a notification at the next Tailscale update.": "¿Seguro que quieres instalar una versión anterior? Recibirás una notificación en la próxima actualización de Tailscale.",
   "Tailscale is offline for a few seconds while it restarts.": "Tailscale queda desconectado unos segundos mientras se reinicia.",
   "Cancel": "Cancelar",
   "Install {v}": "Instalar la {v}",
