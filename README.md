@@ -13,9 +13,8 @@ from Tailscale and an expiring device key show up on the TV's card.
 
 **Languages:** English, Italian, Spanish, French, German, Portuguese, Dutch
 and Polish. The app follows the TV's menu language; Settings > Language
-picks another one, and the TV notifications use it too. Only the Italian
-texts were checked by a native speaker: corrections to the others are
-welcome (`app/js/lang/<code>.js`, and `service/i18n.js` for the
+picks another one, and the TV notifications use it too. The translations
+have not been reviewed by native speakers yet: corrections are welcome (`app/js/lang/<code>.js`, and `service/i18n.js` for the
 notifications). Error messages that come from Tailscale itself stay in
 English.
 
