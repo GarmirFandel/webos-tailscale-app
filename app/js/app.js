@@ -150,6 +150,9 @@
   }
 
   function renderBanner() {
+    if (!$('app-version').textContent && state.info && state.info.serviceVersion) {
+      $('app-version').textContent = 'v' + state.info.serviceVersion;
+    }
     var banner = $('banner');
     if (state.info && !state.info.elevated) {
       banner.hidden = false;
@@ -582,6 +585,20 @@
     }
   };
 
+  // The app's own version, from appinfo.json (XHR: fetch() cannot read
+  // file:// URLs on the TV). Falls back to the service's version.
+  function showAppVersion() {
+    var xhr = new XMLHttpRequest();
+    xhr.onload = function () {
+      try {
+        var v = JSON.parse(xhr.responseText).version;
+        if (v) $('app-version').textContent = 'v' + v;
+      } catch (e) { /* keep the fallback */ }
+    };
+    xhr.open('GET', 'appinfo.json');
+    xhr.send();
+  }
+
   // Opened from the update notification: re-check and focus Update.
   function handleLaunch(params) {
     if (!params || params.action !== 'update') return;
@@ -599,6 +616,7 @@
   document.addEventListener('webOSRelaunch', function (e) { handleLaunch(e.detail || parseLaunchParams()); });
 
   // A job may still be running if the app was closed and reopened.
+  showAppVersion();
   refresh().then(autoElevate).then(function () {
     handleLaunch(parseLaunchParams());
     return Luna.service('updateStatus').then(function (res) {

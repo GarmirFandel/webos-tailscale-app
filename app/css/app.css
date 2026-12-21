@@ -58,6 +58,7 @@ h1, h2 { margin: 0; font-weight: 600; }
 .brand { display: flex; align-items: center; }
 .brand-icon { width: 56px; height: 56px; margin-right: 20px; }
 .brand h1 { font-size: 38px; letter-spacing: -0.5px; }
+.app-version { margin: 10px 0 0 18px; color: var(--muted); font-size: 22px; }
 
 .state {
   display: flex;
