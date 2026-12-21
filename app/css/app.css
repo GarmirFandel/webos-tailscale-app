@@ -263,8 +263,16 @@ h1, h2 { margin: 0; font-weight: 600; }
 /* Every button and both switches must fit under the card. */
 .actions .btn { padding-top: 14px; padding-bottom: 14px; }
 /* Up to date: a quiet button (it checks again), with a green check. */
-.btn-ok .icon { color: var(--good); }
-.btn-ok { color: var(--muted); }
+/* Up to date: a plain line (not a button) and a small square to check again. */
+.actions-row.uptodate { align-items: center; }
+.uptodate-text { flex: 1; font-size: 27px; font-weight: 600; color: var(--muted); padding: 14px 4px; }
+.uptodate-text .icon { color: var(--good); }
+.uptodate-text .spinner { margin-right: 14px; }
+.actions-row .btn.square-btn { flex: none; margin-left: 12px; width: 64px; height: 64px; padding: 0; text-align: center; }
+.square-btn .icon { margin: 0; vertical-align: middle; }
+/* Settings: Check for updates, and the last check beside it. */
+.check-row { display: flex; align-items: center; }
+.check-row .last-check { margin-left: 28px; font-size: 22px; color: var(--muted); }
 .actions-row { display: flex; }
 .actions-row .btn { flex: 1; text-align: center; }
 .actions-row .btn + .btn { margin-left: 12px; }
@@ -396,9 +404,9 @@ h1, h2 { margin: 0; font-weight: 600; }
 /* The title row with back/close stays on top while the panel scrolls. */
 .overlay-box .overlay-head {
   position: sticky; top: -48px; z-index: 1;
-  margin: -48px -48px 0; padding: 48px 48px 0; background: var(--surface);
+  margin: -48px -48px 0; padding: 48px 48px 20px; background: var(--surface);
 }
-.overlay-box .overlay-head + * { margin-top: 28px; }
+.overlay-box .overlay-head + * { margin-top: 8px; }
 .overlay-wide { width: 1240px; text-align: left; }
 .overlay-head { display: flex; align-items: center; }
 .text-input {
@@ -421,6 +429,10 @@ h1, h2 { margin: 0; font-weight: 600; }
 .danger-box { margin-top: 28px; padding: 18px 22px; border-radius: 12px; font-size: 22px; line-height: 1.45;
   color: #ff9a9a; background: rgba(240, 82, 82, 0.1); border: 1px solid rgba(240, 82, 82, 0.5); }
 .danger-box b { color: #ffb4b4; }
+/* Warning triangle as tall as the message. */
+.danger-box.with-icon { display: flex; align-items: stretch; }
+.danger-icon { flex: none; display: flex; margin-right: 22px; }
+.danger-icon .icon { width: auto; height: 100%; min-height: 48px; margin: 0; stroke-width: 1.8; color: #ff9a9a; }
 .danger-text { color: #ff9a9a; font-size: 25px; line-height: 1.45; margin: 8px 0 0; }
 .version-tag { margin-left: 16px; vertical-align: 3px; }
 .overlay-head h2 { margin: 0; flex: 1; }

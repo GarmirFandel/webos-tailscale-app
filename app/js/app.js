@@ -151,6 +151,8 @@
     plus: 'M12 5 V19 M5 12 H19',
     check: 'M5 12 L10 17 L19 7',
     chevron: 'M9 5 L16 12 L9 19',
+    // Triangle with an exclamation mark (the dot: a zero-length line, round cap).
+    warning: 'M12 3 L22 20 H2 Z M12 9 V14 M12 17 V17',
     back: 'M19 12 H5 M11 6 L5 12 L11 18',
     qr: 'M4 4 H10 V10 H4 Z M14 4 H20 V10 H14 Z M4 14 H10 V20 H4 Z M14 14 H16 V16 H14 Z M18 18 H20 V20 H18 Z'
   };
@@ -387,15 +389,7 @@
       '<span class="switch' + (on ? ' on' : '') + '"><span class="knob"></span></span></button>';
   }
 
-  function updateText(installed, u) {
-    if (!installed) return '—';
-    if (!u || u.error || !u.latest) return installed;
-    return u.updateAvailable ? t('{v} · {latest} available', { v: installed, latest: u.latest }) : t('{v} · up to date', { v: installed });
-  }
 
-  function appVersion() {
-    return (state.app && state.app.installed) || (state.info && state.info.serviceVersion) || '';
-  }
 
   function currentProfile() {
     var p = state.profiles;
@@ -519,6 +513,10 @@
         '<span class="toggle-label">' + esc(t('Device name')) + '</span><span class="toggle-desc">' +
         esc(t('{name} · the name of this TV in the tailnet', { name: state.status.self.hostName })) + '</span></span>' + icon('chevron', 'chevron') + '</button>';
     }
+    html += '<button class="toggle focusable" data-key="language" data-action="language"><span class="toggle-text">' +
+      '<span class="toggle-label">' + esc(t('Language')) + '</span><span class="toggle-desc">' +
+      esc(languageChoice() === 'auto' ? t('Same as the TV ({lang})', { lang: I18N.NAMES[I18N.lang] }) : I18N.NAMES[I18N.lang]) +
+      '</span></span>' + icon('chevron', 'chevron') + '</button>';
     if (!notInstalled() && state.update && state.update.installed) {
       html += '<button class="toggle focusable" data-key="versions" data-action="versions"><span class="toggle-text">' +
         '<span class="toggle-label">' + esc(t('Tailscale version')) + '</span><span class="toggle-desc">' +
@@ -529,22 +527,14 @@
     }
     html += toggle('toggle-notify', t('Update notifications'),
       t('A TV notification when Tailscale or this app has a new version.'), s.notify, !root);
-    html += '<button class="toggle focusable" data-key="language" data-action="language"><span class="toggle-text">' +
-      '<span class="toggle-label">' + esc(t('Language')) + '</span><span class="toggle-desc">' +
-      esc(languageChoice() === 'auto' ? t('Same as the TV ({lang})', { lang: I18N.NAMES[I18N.lang] }) : I18N.NAMES[I18N.lang]) +
-      '</span></span>' + icon('chevron', 'chevron') + '</button>';
     setHtml($('settings-toggles'), html);
 
-    var buttons = button('check-updates', t('Check for updates'), '', state.busy);
+    var buttons = '<div class="check-row">' + button('check-updates', t('Check for updates'), '', state.busy) +
+      '<span class="last-check">' + esc(t('Last check')) + ': ' + esc(s.lastCheck ? timeAgo(s.lastCheck) : t('Never')) + '</span></div>';
     if (state.app && state.app.updateAvailable) buttons += button('open-hbc', 'Homebrew Channel');
     setHtml($('settings-buttons'), buttons);
 
-    var installed = state.update && state.update.installed;
-    setHtml($('settings-info'), (state.actionError ? '<p class="error">' + esc(state.actionError) + '</p>' : '') + kvList([
-      ['Tailscale Manager', updateText(appVersion(), state.app)],
-      ['Tailscale', notInstalled() ? t('Not installed') : updateText(installed, state.update)],
-      [t('Last check'), s.lastCheck ? timeAgo(s.lastCheck) : t('Never')]
-    ]) + '<p class="legal">' + esc(t('Unofficial app, not affiliated with Tailscale Inc. Tailscale is a registered trademark of Tailscale Inc.')) + '</p>');
+    setHtml($('settings-info'), (state.actionError ? '<p class="error">' + esc(state.actionError) + '</p>' : '') + '<p class="legal">' + esc(t('Unofficial app, not affiliated with Tailscale Inc. Tailscale is a registered trademark of Tailscale Inc.')) + '</p>');
   }
 
   function renderActions() {
@@ -561,7 +551,11 @@
     if (state.update && state.update.updateAvailable) {
       html += button('update', t('Update to {v}', { v: state.update.latest }), 'btn-primary', !root);
     } else if (state.update && !state.update.error && state.update.installed && state.update.latest && !notInstalled()) {
-      html += button('recheck', t('Tailscale is up to date'), 'btn-ok', state.busy);
+      var checking = isPending('recheck');
+      html += '<div class="actions-row uptodate"><span class="uptodate-text">' +
+        (checking ? spinner() + esc(state.pending.label) : icon('check') + esc(t('Tailscale is up to date'))) + '</span>' +
+        '<button class="btn square-btn focusable" data-key="recheck" data-action="recheck" aria-label="' + esc(t('Check for updates')) + '"' +
+        (state.busy && !checking ? ' disabled' : '') + '>' + icon('refresh') + '</button></div>';
     }
     if (state.status && !state.statusError && state.status.exitNodeId) html += button('exit-stop', t('Stop using exit node'), '', !w);
     if (state.app && state.app.updateAvailable) {

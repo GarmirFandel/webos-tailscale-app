@@ -89,9 +89,10 @@
         <h2 data-i18n>Tailscale version</h2>
         <button class="head-btn head-close focusable" data-key="versions-close" data-action="close-all" data-icon="close" aria-label="Close" data-i18n-aria="Close"></button>
       </div>
-      <div class="danger-box">
-        <b data-i18n>For troubleshooting only.</b>
-        <span data-i18n="Older versions miss security fixes and may not work properly; Tailscale's servers can stop accepting them. Use one only if the latest version does not work on this TV, and update again as soon as you can."></span>
+      <div class="danger-box with-icon">
+        <span class="danger-icon" data-icon="warning"></span>
+        <span><b data-i18n>WARNING!</b>
+        <span data-i18n="Going back to an older version can bring risks to features and security. Use it only if strictly necessary."></span></span>
       </div>
       <div id="versions-list" class="toggles"></div>
       <p id="versions-note" class="note"></p>
