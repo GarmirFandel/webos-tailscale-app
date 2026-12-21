@@ -26,7 +26,8 @@
   // ?mock=warn: a health warning and a key about to expire.
   var warn = /mock=warn/.test(location.search);
   // ?mock=appupdate: a newer Tailscale Manager in the repository.
-  var appLatest = /mock=appupdate/.test(location.search) ? '0.9.0' : '0.6.0';
+  var APP_VERSION = '1.0.0';
+  var appLatest = /mock=appupdate/.test(location.search) ? '1.1.0' : APP_VERSION;
   // ?mock=noroot simulates the service without root (as after an app update).
   var rooted = !/mock=noroot/.test(location.search);
   var JOB_MS = 6000;
@@ -73,7 +74,7 @@
     var method = uri.split('/').pop();
     return new Promise(function (resolve) {
       setTimeout(function () {
-        if (method === 'getInfo') resolve({ returnValue: true, serviceVersion: 'mock', uid: rooted ? 0 : 1000, elevated: rooted, daemonSocket: true });
+        if (method === 'getInfo') resolve({ returnValue: true, serviceVersion: APP_VERSION, uid: rooted ? 0 : 1000, elevated: rooted, daemonSocket: true });
         else if (method === 'logout') {
           running = false; loggedOut = true; exitNodeId = ''; loginStarted = false;
           // Like tailscaled: logging out removes that account from the TV.
@@ -108,7 +109,7 @@
           }, 600);
           return;
         }
-        else if (method === 'checkAppUpdate') resolve({ returnValue: true, installed: '0.6.0', latest: appLatest, updateAvailable: appLatest !== '0.6.0' });
+        else if (method === 'checkAppUpdate') resolve({ returnValue: true, installed: APP_VERSION, latest: appLatest, updateAvailable: appLatest !== APP_VERSION });
         else if (method === 'checkUpdate') resolve({
           returnValue: true, root: rooted, installed: rooted ? installed : null, latest: '1.108.0', arch: 'arm64',
           updateAvailable: !!installed && installed !== '1.108.0'
@@ -144,4 +145,18 @@
       }, 150);
     });
   };
+
+  // Screenshots: ?shot=settings|peer|versions opens that panel after loading.
+  var shot = (/[?&]shot=(\w+)/.exec(location.search) || [])[1];
+  if (shot) {
+    setTimeout(function () {
+      if (shot === 'peer') {
+        var peers = document.querySelectorAll('.peer');
+        for (var i = 0; i < peers.length; i++) if (/vps/.test(peers[i].textContent)) peers[i].click();
+        return;
+      }
+      document.getElementById('settings-btn').click();
+      if (shot === 'versions') setTimeout(function () { document.querySelector('[data-action=versions]').click(); }, 300);
+    }, 1200);
+  }
 })();
