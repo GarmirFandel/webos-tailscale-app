@@ -16,6 +16,9 @@ var http = require('http');
 var fs = require('fs');
 var pkg = require('./package.json');
 var updater = require('./updater');
+
+// Boot script link: create or migrate it once the service runs as root.
+try { updater.ensureInitScript(); } catch (e) { console.error('boot script: ' + e.message); }
 var checker = require('./checker');
 
 var service = new Service(pkg.name);

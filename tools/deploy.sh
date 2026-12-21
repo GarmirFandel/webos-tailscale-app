@@ -12,7 +12,7 @@ if [ -z "$TV" ]; then
   exit 1
 fi
 
-APP_ID=com.garmirfandel.tailscale
+APP_ID=com.github.garmirfandel.tailscale
 SERVICE_ID=$APP_ID.service
 HB=/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service
 

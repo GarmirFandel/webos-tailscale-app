@@ -16,7 +16,7 @@
   // (DNS configuration), the kernel lacks some iptables targets, and the app
   // never accepts subnet routes (they would cut the TV off its own LAN).
   var WEBOS_HEALTH = /read-only file system|iptables|ip6tables|accept-routes/i;
-  var ELEVATE_CMD = '/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/elevate-service com.garmirfandel.tailscale.service';
+  var ELEVATE_CMD = '/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/elevate-service com.github.garmirfandel.tailscale.service';
 
   var state = {
     info: null,

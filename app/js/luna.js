@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var SERVICE = 'luna://com.garmirfandel.tailscale.service/';
+  var SERVICE = 'luna://com.github.garmirfandel.tailscale.service/';
   // Bridges must stay referenced until they answer, or they get collected.
   var inFlight = [];
 

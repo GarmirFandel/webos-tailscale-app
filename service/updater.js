@@ -20,6 +20,11 @@ var childProcess = require('child_process');
 var PKGS_URL = 'https://pkgs.tailscale.com/stable/';
 var BIN_DIR = '/media/developer/bin';
 var INIT_SCRIPT = '/var/lib/webosbrew/init.d/tailscaled';
+// The boot script ships in the service; init.d gets a symlink to it (as
+// Homebrew Channel's guidelines ask), so it is updated with the app.
+var BOOT_SCRIPT = require('path').join(__dirname, 'tailscaled-boot.sh');
+// "Start with the TV" turned off: kept so an install does not recreate the link.
+var BOOT_OFF_FLAG = '/var/lib/tailscale-manager/boot-disabled';
 var DAEMON_LOG = '/tmp/tailscaled.log';
 var WORK_DIR = '/tmp/tailscale-manager-update';
 var SOCKET_PATH = '/var/run/tailscale/tailscaled.sock';
@@ -255,32 +260,77 @@ function resolvConfMounted() {
   } catch (e) { return false; }
 }
 
-// Created executable (start with the TV: on by default). An existing script
-// keeps its mode, which is the user's "Start with the TV" choice.
-function ensureInitScript() {
-  if (!fs.existsSync(INIT_SCRIPT)) {
-    fs.writeFileSync(INIT_SCRIPT, INIT_SCRIPT_BODY);
-    fs.chmodSync(INIT_SCRIPT, 493); // 0755
+function lstat(p) {
+  try { return fs.lstatSync(p); } catch (e) { return null; }
+}
+
+function writeBootOff(off) {
+  if (off) {
+    try { fs.mkdirSync(path.dirname(BOOT_OFF_FLAG)); } catch (e) { /* exists */ }
+    fs.writeFileSync(BOOT_OFF_FLAG, '');
+  } else {
+    try { fs.unlinkSync(BOOT_OFF_FLAG); } catch (e) { /* not there */ }
   }
 }
 
-// Homebrew Channel runs init.d with run-parts, which skips files that are not
-// executable: the script's exec bit is the "start with the TV" switch.
-// null when Tailscale's boot script does not exist (not installed).
+// The packaged script must be executable for run-parts.
+function fixBootScriptMode() {
+  try { fs.chmodSync(BOOT_SCRIPT, 493); } catch (e) { /* not root */ }
+}
+
+function linkBootScript() {
+  fixBootScriptMode();
+  fs.symlinkSync(BOOT_SCRIPT, INIT_SCRIPT);
+}
+
+// Run at service start and after an install. A boot script written by an
+// older version of this app (same content, a plain file) becomes the link,
+// keeping its on/off state. Any other plain file (e.g. from the command-line
+// installer) is left as it is.
+function ensureInitScript() {
+  if (process.getuid() !== 0) return;
+  fixBootScriptMode();
+  var st = lstat(INIT_SCRIPT);
+  if (st && st.isFile()) {
+    var body = '';
+    try { body = fs.readFileSync(INIT_SCRIPT, 'utf8'); } catch (e) { return; }
+    if (body !== INIT_SCRIPT_BODY) return;
+    var on = (st.mode & 73) !== 0;
+    fs.unlinkSync(INIT_SCRIPT);
+    writeBootOff(!on);
+    if (on) linkBootScript();
+    return;
+  }
+  if (st && st.isSymbolicLink()) {
+    // Points elsewhere (e.g. an older app id): point it here.
+    var target = '';
+    try { target = fs.readlinkSync(INIT_SCRIPT); } catch (e) { /* unreadable */ }
+    if (target !== BOOT_SCRIPT) { fs.unlinkSync(INIT_SCRIPT); linkBootScript(); }
+    return;
+  }
+  if (!st && !fs.existsSync(BOOT_OFF_FLAG) && fs.existsSync(path.join(BIN_DIR, 'tailscaled'))) linkBootScript();
+}
+
+// "Start with the TV". Our link present = on. A plain script (command-line
+// installer) uses its exec bit, since run-parts skips non-executable files.
+// null when Tailscale is not installed.
 function getBootStart() {
-  try {
-    return (fs.statSync(INIT_SCRIPT).mode & 73) !== 0; // any x bit (0111)
-  } catch (e) { return null; }
+  var st = lstat(INIT_SCRIPT);
+  if (st && st.isSymbolicLink()) return fs.existsSync(INIT_SCRIPT);
+  if (st) return (st.mode & 73) !== 0; // any x bit (0111)
+  return fs.existsSync(path.join(BIN_DIR, 'tailscaled')) ? false : null;
 }
 
 function setBootStart(on) {
   if (process.getuid() !== 0) throw new Error('The service needs root access to change settings');
-  if (!fs.existsSync(INIT_SCRIPT)) {
-    if (!on) return false;
-    ensureInitScript();
-    return true;
+  var st = lstat(INIT_SCRIPT);
+  if (st && st.isFile()) {
+    fs.chmodSync(INIT_SCRIPT, on ? 493 : 420); // 0755 / 0644
+    return getBootStart();
   }
-  fs.chmodSync(INIT_SCRIPT, on ? 493 : 420); // 0755 / 0644
+  if (st) fs.unlinkSync(INIT_SCRIPT);
+  writeBootOff(!on);
+  if (on) linkBootScript();
   return getBootStart();
 }
 
@@ -449,6 +499,7 @@ function getJob() {
 
 module.exports = {
   listVersions: listVersions,
+  ensureInitScript: ensureInitScript,
   getBootStart: getBootStart,
   setBootStart: setBootStart,
   checkUpdate: checkUpdate,

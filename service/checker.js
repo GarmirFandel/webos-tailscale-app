@@ -19,9 +19,8 @@ var https = require('https');
 var urlLib = require('url');
 var pkg = require('./package.json');
 
-var APP_ID = 'com.garmirfandel.tailscale';
+var APP_ID = 'com.github.garmirfandel.tailscale';
 var SERVICE_ID = APP_ID + '.service';
-var SERVICE_DIR = '/media/developer/apps/usr/palm/services/' + SERVICE_ID;
 var BOOT_SCRIPT = '/var/lib/webosbrew/init.d/tailscale-manager';
 var PID_FILE = '/tmp/tailscale-manager-checker.pid';
 var SETTINGS_DIR = '/var/lib/tailscale-manager';
@@ -35,24 +34,10 @@ var REPO_URL = 'https://raw.githubusercontent.com/GarmirFandel/webos-tailscale-a
 var HBCHANNEL_ID = 'org.webosbrew.hbchannel';
 var APP_CACHE_MS = 6 * 60 * 60 * 1000;
 
-var BOOT_SCRIPT_BODY = [
-  '#!/bin/sh',
-  '# Tailscale Manager: hourly trigger for the daily Tailscale update check.',
-  '# Installed by the app; removes itself once the app is uninstalled.',
-  'SERVICE_DIR=' + SERVICE_DIR,
-  'PIDFILE=' + PID_FILE,
-  'if [ ! -d "$SERVICE_DIR" ]; then rm -f "$0"; exit 0; fi',
-  'if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then exit 0; fi',
-  '(',
-  '  sleep 120',
-  '  while [ -d "$SERVICE_DIR" ]; do',
-  "    luna-send -n 1 -w 120000 luna://" + SERVICE_ID + "/backgroundCheck '{}'",
-  '    sleep 3600',
-  '  done',
-  ') </dev/null >/dev/null 2>&1 &',
-  'echo $! > "$PIDFILE"',
-  ''
-].join('\n');
+// The hourly loop ships in the service as update-check.sh; init.d gets a
+// symlink to it (as Homebrew Channel's guidelines ask). Once the app is
+// uninstalled the link points nowhere and run-parts skips it.
+var CHECK_SCRIPT = require('path').join(__dirname, 'update-check.sh');
 
 // --- Settings (kept outside the app folder, which reinstalls replace) ---
 
@@ -79,19 +64,28 @@ function loopRunning() {
   } catch (e) { return false; }
 }
 
-// Called at service start when running as root: (re)writes the boot
-// script if it differs and starts the loop now, so no reboot is needed.
+// Called at service start when running as root: links the boot script
+// (replacing the plain file older versions wrote) and starts the loop now,
+// so no reboot is needed.
 function ensureInstalled() {
   if (process.getuid() !== 0) return;
   try {
-    var current = null;
-    try { current = fs.readFileSync(BOOT_SCRIPT, 'utf8'); } catch (e) { /* missing */ }
-    if (current !== BOOT_SCRIPT_BODY) {
-      fs.writeFileSync(BOOT_SCRIPT, BOOT_SCRIPT_BODY);
+    fs.chmodSync(CHECK_SCRIPT, 493); // 0755, needed by run-parts
+    var st = null;
+    try { st = fs.lstatSync(BOOT_SCRIPT); } catch (e) { /* missing */ }
+    var linked = st && st.isSymbolicLink() && fs.readlinkSync(BOOT_SCRIPT) === CHECK_SCRIPT;
+    if (!linked) {
+      // A loop started by an older version (another app id) would keep the
+      // pid file: stop it, ours takes over.
+      if (st && loopRunning()) {
+        try { process.kill(Number(fs.readFileSync(PID_FILE, 'utf8').trim())); } catch (e) { /* gone */ }
+        try { fs.unlinkSync(PID_FILE); } catch (e) { /* gone */ }
+      }
+      if (st) fs.unlinkSync(BOOT_SCRIPT);
+      fs.symlinkSync(CHECK_SCRIPT, BOOT_SCRIPT);
     }
-    fs.chmodSync(BOOT_SCRIPT, 493); // 0755
     if (!loopRunning()) {
-      var child = childProcess.spawn('/bin/sh', [BOOT_SCRIPT], { detached: true, stdio: 'ignore' });
+      var child = childProcess.spawn('/bin/sh', [CHECK_SCRIPT], { detached: true, stdio: 'ignore' });
       child.unref();
     }
   } catch (e) {

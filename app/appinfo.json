@@ -1,6 +1,6 @@
 {
-  "id": "com.garmirfandel.tailscale",
-  "version": "0.9.0",
+  "id": "com.github.garmirfandel.tailscale",
+  "version": "1.0.0",
   "vendor": "GarmirFandel",
   "type": "web",
   "main": "index.html",

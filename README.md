@@ -20,26 +20,32 @@ models and webOS versions is welcome.
 Tailscale is installed in `/media/developer/bin`, and `tailscaled` starts at
 boot from `/var/lib/webosbrew/init.d/tailscaled`: the same layout as the
 older [install script](https://github.com/GarmirFandel/webos-tailscale), so
-an existing installation is picked up as is. Installs and updates use the
+an existing installation is picked up as is. The boot script ships with the
+app (`service/tailscaled-boot.sh`) and `init.d/tailscaled` is a symlink to
+it; a plain script left there by the install script is kept and used as is. Installs and updates use the
 official static builds from the stable track of `pkgs.tailscale.com`. Each
 download is checked against its published SHA-256, the new binaries must run
 before they replace the old ones, and if the new daemon does not start the
 previous version is restored.
 
-The service also installs `/var/lib/webosbrew/init.d/tailscale-manager`, a
-small boot script that asks the service every hour to check for updates. The
+The service also links `/var/lib/webosbrew/init.d/tailscale-manager` to
+`service/update-check.sh`, a small boot script that asks the service every
+hour to check for updates. The
 service contacts `pkgs.tailscale.com` at most once a day and notifies each
 new version once, with a button that opens the app. It also checks this
 app's Homebrew Channel repository and notifies a new Tailscale Manager once,
 with a button that opens Homebrew Channel. Turn both off in the app's
 settings ("Update notifications"). "Start with the TV" in the settings
-switches the executable bit of `init.d/tailscaled` (Homebrew Channel runs
-only executable scripts), so the choice survives app updates. After the app is uninstalled the loop stops, and the
-boot script deletes itself at the next boot. To show the notification now
+adds or removes the `init.d/tailscaled` link (for a plain script from the
+install script, it switches its executable bit, since Homebrew Channel runs
+only executable scripts); the choice survives app updates. After the app is
+uninstalled the loop stops and both links point nowhere, so Homebrew Channel
+skips them: the Tailscale binaries stay, but no longer start with the TV
+(run the install script again to bring that back). To show the notification now
 (for testing), run this on the TV:
 
 ```sh
-luna-send -n 1 luna://com.garmirfandel.tailscale.service/backgroundCheck '{"test":true}'
+luna-send -n 1 luna://com.github.garmirfandel.tailscale.service/backgroundCheck '{"test":true}'
 ```
 
 (`'{"test":"app"}'` shows the one for Tailscale Manager.)
@@ -76,13 +82,17 @@ installs it and offers its updates:
    update of the app). If that fails, choose **Grant root access**.
 4. If Tailscale is not on the TV yet, choose **Install Tailscale**.
 
+Versions before 1.0.0 had the id `com.garmirfandel.tailscale`: Homebrew
+Channel sees 1.0.0 as a new app, so uninstall the old one. Tailscale, its
+login and the app's settings are kept.
+
 Each release is also on the [releases page](https://github.com/GarmirFandel/webos-tailscale-app/releases)
 as an `.ipk` file.
 
 ## How it works
 
 - `app/`: web UI (HTML/CSS/JS), navigable with the remote's arrow keys
-- `service/`: Node.js Luna service `com.garmirfandel.tailscale.service`. It
+- `service/`: Node.js Luna service `com.github.garmirfandel.tailscale.service`. It
   talks to `tailscaled` through its LocalAPI (unix socket
   `/var/run/tailscale/tailscaled.sock`). Homebrew Channel's `elevate-service`
   runs it as root, which is needed to change settings and to install

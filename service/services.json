@@ -1,9 +1,9 @@
 {
-  "id": "com.garmirfandel.tailscale.service",
+  "id": "com.github.garmirfandel.tailscale.service",
   "description": "Tailscale control service",
   "services": [
     {
-      "name": "com.garmirfandel.tailscale.service"
+      "name": "com.github.garmirfandel.tailscale.service"
     }
   ]
 }
