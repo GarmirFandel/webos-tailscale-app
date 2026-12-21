@@ -60,6 +60,8 @@ h1, h2 { margin: 0; font-weight: 600; }
 .brand h1 { font-size: 38px; letter-spacing: -0.5px; }
 .app-version { margin: 10px 0 0 18px; color: var(--muted); font-size: 22px; }
 
+.topnote { margin: 0 28px 0 auto; color: var(--muted); font-size: 22px; }
+
 .state {
   display: flex;
   align-items: center;

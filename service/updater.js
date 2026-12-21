@@ -24,6 +24,10 @@ var DAEMON_LOG = '/tmp/tailscaled.log';
 var WORK_DIR = '/tmp/tailscale-manager-update';
 var SOCKET_PATH = '/var/run/tailscale/tailscaled.sock';
 var BINARIES = ['tailscaled', 'tailscale'];
+// Testing aid: if this file exists, the next install/update replaces the new
+// tailscaled with a program that exits at once, so the start really fails
+// and the rollback runs. The file is removed when used. Root-only folder.
+var SIMULATE_FAILURE_FLAG = '/var/lib/tailscale-manager/simulate-start-failure';
 var INDEX_CACHE_MS = 30 * 60 * 1000;
 
 // Same content as the original install script, so boot behaves as before:
@@ -303,6 +307,10 @@ function performUpdate(release) {
       fs.renameSync(target + '.new', target);
     });
     ensureInitScript();
+    if (fs.existsSync(SIMULATE_FAILURE_FLAG)) {
+      fs.unlinkSync(SIMULATE_FAILURE_FLAG);
+      fs.writeFileSync(path.join(BIN_DIR, 'tailscaled'), '#!/bin/sh\necho "simulated start failure" >&2\nexit 1\n');
+    }
     setJob({ step: 'Starting Tailscale…' });
     return startDaemon();
   }).then(function (started) {
@@ -319,8 +327,9 @@ function performUpdate(release) {
         if (fs.existsSync(target + '.old')) fs.renameSync(target + '.old', target);
       });
       return startDaemon();
-    }).then(function () {
-      throw new Error('Tailscale ' + release.version + ' did not start, so the previous version was restored');
+    }).then(function (restarted) {
+      throw new Error('Tailscale ' + release.version + ' did not start, so the previous version was restored' +
+        (restarted ? '' : ', but it did not start either; see ' + DAEMON_LOG));
     });
   }).then(function (result) {
     return rmrf(WORK_DIR).then(function () { return result; });

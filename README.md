@@ -90,7 +90,12 @@ index on the `hbchannel-repo` branch (`tools/gen-repo.js`).
 To work on the layout in a desktop browser, serve the `app/` folder (for example
 `python -m http.server` inside `app/`). Without the webOS bridge, `js/mock.js`
 provides fake data (add `?mock=missing` to the URL to simulate a TV without
-Tailscale).
+Tailscale, or `?mock=noroot` for a service without root access).
+
+To test the rollback of a failed Tailscale update on the TV, create
+`/var/lib/tailscale-manager/simulate-start-failure` before starting an install
+or update: the new `tailscaled` is replaced by a program that exits at once,
+so the start fails and the previous version is restored.
 
 The service runs on the TV's Node.js (v8.12 on webOS 6), so keep
 `service/` free of newer syntax and APIs.

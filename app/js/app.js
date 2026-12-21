@@ -28,7 +28,10 @@
     // Install/update job from the service: { state, step, progress, error, version }
     job: null,
     // Service settings: { notify, lastCheck, scheduled }
-    settings: null
+    settings: null,
+    // Root access being requested (true at launch until the automatic
+    // attempt is over): a quiet note instead of the warning banner.
+    elevating: true
   };
   var pollTimer = null;
   var jobTimer = null;
@@ -153,8 +156,10 @@
     if (!$('app-version').textContent && state.info && state.info.serviceVersion) {
       $('app-version').textContent = 'v' + state.info.serviceVersion;
     }
+    var noRoot = !!(state.info && !state.info.elevated);
+    $('topnote').hidden = !(noRoot && state.elevating);
     var banner = $('banner');
-    if (state.info && !state.info.elevated) {
+    if (noRoot && !state.elevating) {
       banner.hidden = false;
       setHtml(banner,
         '<span>The service has no root access, so Tailscale can only be viewed, not controlled.</span>' +
@@ -539,6 +544,7 @@
   // Root access through Homebrew Channel's elevate-service. Every install or
   // update of the app resets it, so the app also asks for it by itself.
   function elevate() {
+    state.elevating = true;
     return runAction(function () {
       return Luna.call(HBCHANNEL_EXEC, { command: ELEVATE_CMD })
         // The new permissions only apply to a fresh service process.
@@ -548,13 +554,20 @@
           state.update = null;
           return delay(1500);
         });
+    }).then(function () {
+      state.elevating = false;
+      render();
     });
   }
 
   // Once per launch: if it fails (e.g. no Homebrew Channel), the banner stays
   // with its manual button and the error.
   function autoElevate() {
-    if (!state.info || state.info.elevated) return Promise.resolve();
+    if (!state.info || state.info.elevated) {
+      state.elevating = false;
+      render();
+      return Promise.resolve();
+    }
     return elevate().then(function () {
       if (state.info && !state.info.elevated && !state.actionError) {
         state.actionError = 'Could not get root access automatically.';
