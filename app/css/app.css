@@ -76,11 +76,10 @@ h1, h2 { margin: 0; font-weight: 600; }
 
 .topnote { margin-left: auto; color: var(--muted); font-size: 22px; }
 
+.state-box { flex: none; margin-left: 20px; }
 .state {
-  flex: none;
   display: flex;
   align-items: center;
-  margin-left: 20px;
   padding: 8px 18px;
   border-radius: 999px;
   background: var(--surface-2);
@@ -93,6 +92,38 @@ h1, h2 { margin: 0; font-weight: 600; }
 .state-warn { color: var(--warn); }
 .state-bad { color: var(--bad); }
 .state-muted { color: var(--muted); }
+
+/* Connection switch in the TV card: state label + switch, one control. */
+.conn {
+  display: flex;
+  align-items: center;
+  font: inherit;
+  font-size: 22px;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 6px 6px 18px;
+  cursor: pointer;
+  outline: none;
+}
+.conn .switch { margin-left: 16px; }
+.conn[disabled] { opacity: 0.5; }
+
+/* Disconnected / logged out: one big action in the middle of the devices column. */
+.peers-off { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-bottom: 80px; }
+.peers-off .big-icon { width: 96px; height: 96px; color: var(--muted); stroke-width: 1.6; margin: 0; }
+.peers-off h2 { font-size: 40px; margin-top: 24px; }
+.peers-off p { margin: 16px 0 0; max-width: 760px; color: var(--muted); font-size: 26px; line-height: 1.45; }
+.peers-off .btn { margin-top: 40px; min-width: 420px; text-align: center; border-radius: 999px; font-size: 30px; padding: 22px 40px; }
+
+.avatar { flex: none; width: 52px; height: 52px; margin-right: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 24px; font-weight: 700; background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--muted); }
+.avatar.current { background: #f2f2f2; border-color: #f2f2f2; color: #121212; }
+.account { justify-content: flex-start; }
+.account .toggle-text { flex: 1; }
+.check { width: 34px; height: 34px; margin: 0 0 0 24px; color: var(--good); }
+.chevron { width: 30px; height: 30px; margin: 0 0 0 24px; color: var(--muted); }
 
 .banner {
   display: flex;

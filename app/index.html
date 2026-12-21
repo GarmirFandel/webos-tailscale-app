@@ -20,7 +20,7 @@
       <div class="card" id="self-card">
         <div class="card-head">
           <div id="self-title" class="card-title"></div>
-          <div id="state" class="state state-muted"><span class="state-dot"></span><span id="state-label">Loading…</span></div>
+          <div id="state-box" class="state-box"></div>
         </div>
         <div id="self-body"></div>
         <div id="self-warn" class="warn" hidden></div>
@@ -36,6 +36,7 @@
         <div id="peer-filter" class="chips"></div>
       </header>
       <div id="peer-grid" class="peer-grid"></div>
+      <div id="peers-off" class="peers-off" hidden></div>
       <p class="legal">Unofficial app, not affiliated with Tailscale Inc. Tailscale is a registered trademark of Tailscale Inc.</p>
     </section>
   </main>
@@ -51,6 +52,16 @@
         </div>
       </div>
       <div id="peer-buttons" class="overlay-buttons"></div>
+    </div>
+  </div>
+
+  <!-- Accounts -->
+  <div id="accounts-overlay" class="overlay" hidden>
+    <div class="overlay-box overlay-wide">
+      <h2>Accounts</h2>
+      <div id="accounts-list" class="toggles"></div>
+      <div id="accounts-buttons" class="overlay-buttons"></div>
+      <p id="accounts-note" class="note"></p>
     </div>
   </div>
 

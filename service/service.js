@@ -208,6 +208,45 @@ register('login', function () {
   return localApi('POST', 'login-interactive').then(function () { return {}; });
 });
 
+// --- Accounts (Tailscale "profiles", one per login) ---
+
+function summarizeProfile(p, currentId) {
+  var u = p.UserProfile || {};
+  var n = p.NetworkProfile || {};
+  return {
+    id: p.ID,
+    name: u.LoginName || p.Name || '',
+    displayName: u.DisplayName || '',
+    tailnet: n.DomainName || '',
+    current: !!currentId && p.ID === currentId
+  };
+}
+
+register('profiles', function () {
+  return Promise.all([localApi('GET', 'profiles/'), localApi('GET', 'profiles/current').catch(function () { return null; })])
+    .then(function (r) {
+      var currentId = r[1] && r[1].ID ? r[1].ID : '';
+      return {
+        currentId: currentId,
+        profiles: (r[0] || []).filter(function (p) { return p.ID; }).map(function (p) { return summarizeProfile(p, currentId); })
+      };
+    });
+});
+
+// Switches to another account already logged in on this TV.
+register('switchProfile', function (params) {
+  if (typeof params.id !== 'string' || !/^[0-9a-zA-Z]+$/.test(params.id)) throw new Error('"id" must be a profile ID');
+  return localApi('POST', 'profiles/' + params.id).then(function () { return { id: params.id }; });
+});
+
+// Starts an empty account and its login; the URL then appears in
+// status().authURL. The other accounts stay on the TV.
+register('addProfile', function () {
+  return localApi('PUT', 'profiles/')
+    .then(function () { return localApi('POST', 'login-interactive'); })
+    .then(function () { return {}; });
+});
+
 // Logs this device out of the tailnet (a new login is needed afterwards).
 register('logout', function () {
   return localApi('POST', 'logout').then(function () { return {}; });

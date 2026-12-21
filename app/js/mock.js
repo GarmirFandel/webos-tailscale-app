@@ -16,6 +16,11 @@
   var jobStart = 0;
   var notifyOn = true;
   var bootOn = true;
+  var profiles = [
+    { id: 'a1', name: 'alice@example.com', displayName: 'Alice', tailnet: 'example.github' },
+    { id: 'b2', name: 'work@example.org', displayName: 'Work', tailnet: 'example.org' }
+  ];
+  var currentProfile = 'a1';
   // ?mock=warn: a health warning and a key about to expire.
   var warn = /mock=warn/.test(location.search);
   // ?mock=appupdate: a newer Tailscale Manager in the repository.
@@ -77,6 +82,12 @@
           if (typeof params.bootStart === 'boolean') bootOn = params.bootStart;
           resolve({ returnValue: true, notify: notifyOn, bootStart: bootOn });
         }
+        else if (method === 'profiles') resolve({
+          returnValue: true, currentId: loggedOut ? '' : currentProfile,
+          profiles: profiles.map(function (p) { return Object.assign({ current: !loggedOut && p.id === currentProfile }, p); })
+        });
+        else if (method === 'switchProfile') { currentProfile = params.id; loggedOut = false; running = true; resolve({ returnValue: true }); }
+        else if (method === 'addProfile') { loggedOut = true; loginStarted = true; resolve({ returnValue: true }); }
         else if (method === 'ping') {
           setTimeout(function () {
             resolve(params.ip === '100.64.0.8'
@@ -98,7 +109,7 @@
           backendState: loggedOut ? 'NeedsLogin' : (running ? 'Running' : 'Stopped'),
           authURL: loggedOut && loginStarted ? 'https://login.tailscale.com/a/0123456789abcd' : '',
           version: '1.106.6-mock',
-          tailnet: { name: 'example.github', magicDNSSuffix: 'example.ts.net' },
+          tailnet: { name: (profiles.filter(function (p) { return p.id === currentProfile; })[0] || {}).tailnet || '', magicDNSSuffix: 'example.ts.net' },
           self: peer('living-room-tv', 'linux', '100.101.102.103', true, 0,
             warn ? { keyExpiry: new Date(Date.now() + 5 * 86400000).toISOString() } : {}),
           peers: peers(),

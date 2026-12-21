@@ -26,8 +26,13 @@
     busy: false,
     // Open overlay: null | 'peer' | 'login' | 'logout' | 'update' | 'settings'
     overlay: null,
-    // Overlay to go back to when the current one closes (logout from settings).
-    backTo: null,
+    // Overlays below the open one ({ overlay, focusKey }), e.g. settings >
+    // accounts > log out: closing one returns to the previous.
+    stack: [],
+    // Accounts on this TV: { currentId, profiles: [{ id, name, tailnet, current }] }
+    profiles: null,
+    // The login overlay saw a login address (it closes once the login is done).
+    loginSawUrl: false,
     // Devices shown: 'all' | 'online' | 'exit'
     peerFilter: loadPref('peerFilter', 'all'),
     // Last ping in the device detail: { id, pending } | { id, result } | { id, error }
@@ -91,6 +96,9 @@
     logout: 'M10 4 H5 V20 H10 M9 12 H20 M16 8 L20 12 L16 16',
     settings: gearPath(),
     pulse: 'M3 12 H7 L10 5 L14 19 L17 12 H21',
+    plus: 'M12 5 V19 M5 12 H19',
+    check: 'M5 12 L10 17 L19 7',
+    chevron: 'M9 5 L16 12 L9 19',
     qr: 'M4 4 H10 V10 H4 Z M14 4 H20 V10 H14 Z M4 14 H10 V20 H4 Z M14 14 H16 V16 H14 Z M18 18 H20 V20 H18 Z'
   };
 
@@ -99,11 +107,12 @@
     connect: 'power', disconnect: 'power', login: 'login',
     'exit-use': 'external', 'exit-stop': 'close', settings: 'settings',
     'check-updates': 'refresh', logout: 'logout', 'logout-confirm': 'logout',
-    'open-hbc': 'download', ping: 'pulse', qr: 'qr'
+    'open-hbc': 'download', ping: 'pulse', qr: 'qr',
+    'add-account': 'plus', reauth: 'refresh'
   };
 
-  function icon(name) {
-    return ICONS[name] ? '<svg class="icon" viewBox="0 0 24 24"><path d="' + ICONS[name] + '"/></svg>' : '';
+  function icon(name, cls) {
+    return ICONS[name] ? '<svg class="icon' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24"><path d="' + ICONS[name] + '"/></svg>' : '';
   }
 
   // --- Formatting ---
@@ -216,6 +225,8 @@
 
   function backend() { return state.status ? state.status.backendState : null; }
 
+  // Connected / connecting / disconnected: a switch that also says the state.
+  // Any other state: a plain label.
   function renderState() {
     var label, cls;
     if (notInstalled()) { label = 'Not installed'; cls = 'state-muted'; }
@@ -225,8 +236,17 @@
       var s = STATES[backend()] || [backend(), 'state-muted'];
       label = s[0]; cls = s[1];
     }
-    $('state-label').textContent = label;
-    $('state').className = 'state ' + cls;
+    var b = state.statusError ? null : backend();
+    var html;
+    if (b === 'Running' || b === 'Starting' || b === 'Stopped') {
+      var on = b !== 'Stopped';
+      html = '<button class="conn focusable ' + cls + '" role="switch" aria-checked="' + on +
+        '" data-key="conn-toggle" data-action="conn-toggle"' + (canWrite() ? '' : ' disabled') + '>' + esc(label) +
+        '<span class="switch' + (on ? ' on' : '') + '"><span class="knob"></span></span></button>';
+    } else {
+      html = '<div class="state ' + cls + '"><span class="state-dot"></span>' + esc(label) + '</div>';
+    }
+    setHtml($('state-box'), html);
   }
 
   function renderBanner() {
@@ -311,6 +331,34 @@
     return (state.app && state.app.installed) || (state.info && state.info.serviceVersion) || '';
   }
 
+  function currentProfile() {
+    var p = state.profiles;
+    return p ? p.profiles.filter(function (x) { return x.current; })[0] || null : null;
+  }
+
+  function accountCount() { return state.profiles ? state.profiles.profiles.length : 0; }
+
+  function renderAccounts() {
+    if (state.overlay !== 'accounts') return;
+    var w = canWrite();
+    var list = state.profiles ? state.profiles.profiles : [];
+    setHtml($('accounts-list'), list.length ? list.map(function (p) {
+      var letter = (p.displayName || p.name || '?').charAt(0).toUpperCase();
+      return '<button class="toggle account focusable" data-key="profile-' + esc(p.id) + '" data-action="profile" data-id="' +
+        esc(p.id) + '"' + (w || p.current ? '' : ' disabled') + '><span class="avatar' + (p.current ? ' current' : '') + '">' + esc(letter) +
+        '</span><span class="toggle-text"><span class="toggle-label">' + esc(p.name) + '</span>' +
+        (p.tailnet && p.tailnet !== p.name ? '<span class="toggle-desc">' + esc(p.tailnet) + '</span>' : '') +
+        '</span>' + (p.current ? icon('check', 'check') : '') + '</button>';
+    }).join('') : '<p class="note">No account on this TV yet.</p>');
+
+    var buttons = button('add-account', 'Add another account', '', !w);
+    if (loggedIn()) buttons += button('reauth', 'Reauthenticate', '', !w) + button('logout', 'Log out', 'btn-danger', !w);
+    buttons += button('close-overlay', 'Close');
+    setHtml($('accounts-buttons'), buttons);
+    $('accounts-note').textContent = state.actionError ||
+      (list.length > 1 ? 'Switching takes a few seconds; each account keeps its own settings, exit node included.' : '');
+  }
+
   function renderSettings() {
     if (state.overlay !== 'settings') return;
     var root = isRoot() && !state.busy;
@@ -322,11 +370,17 @@
     }
     html += toggle('toggle-notify', 'Update notifications',
       'A TV notification when Tailscale or this app has a new version.', s.notify, !root);
+    if (!notInstalled() && !state.statusError) {
+      var cur = currentProfile();
+      html += '<button class="toggle focusable" data-key="accounts" data-action="accounts"><span class="toggle-text">' +
+        '<span class="toggle-label">Accounts</span><span class="toggle-desc">' +
+        esc(cur ? cur.name + (accountCount() > 1 ? ' · ' + accountCount() + ' accounts on this TV' : '') : 'Not logged in') +
+        '</span></span>' + icon('chevron', 'chevron') + '</button>';
+    }
     setHtml($('settings-toggles'), html);
 
     var buttons = button('check-updates', 'Check for updates', '', state.busy);
     if (state.app && state.app.updateAvailable) buttons += button('open-hbc', 'Homebrew Channel');
-    if (loggedIn()) buttons += button('logout', 'Log out', 'btn-danger', !w);
     buttons += button('close-overlay', 'Close');
     setHtml($('settings-buttons'), buttons);
 
@@ -352,9 +406,6 @@
     if (state.update && state.update.updateAvailable) {
       html += button('update', 'Update to ' + state.update.latest, 'btn-primary', !root);
     }
-    if (b === 'Running' || b === 'Starting') html += button('disconnect', 'Disconnect', '', !w);
-    else if (b === 'Stopped') html += button('connect', 'Connect', 'btn-primary', !w);
-    else if (b === 'NeedsLogin') html += button('login', 'Log in', 'btn-primary', !w);
     if (state.status && !state.statusError && state.status.exitNodeId) html += button('exit-stop', 'Stop using exit node', '', !w);
     if (state.app && state.app.updateAvailable) {
       html += button('open-hbc', 'Get Tailscale Manager ' + state.app.latest);
@@ -383,7 +434,28 @@
     }).join('') + '</span>';
   }
 
+  // Disconnected or logged out: the devices make way for the one action.
+  function renderPeersOff() {
+    var b = state.statusError ? null : backend();
+    var off = b === 'Stopped' || b === 'NeedsLogin';
+    $('peers-off').hidden = !off;
+    $('peer-grid').hidden = off;
+    if (!off) return false;
+    $('peer-count').textContent = '';
+    setHtml($('peer-filter'), '');
+    var w = canWrite();
+    var tailnet = state.status && state.status.tailnet ? state.status.tailnet.name : '';
+    setHtml($('peers-off'), b === 'Stopped'
+      ? icon('power', 'big-icon') + '<h2>Not connected</h2><p>Connect again to talk to the other devices in ' +
+        (tailnet ? 'the <b>' + esc(tailnet) + '</b> tailnet' : 'your tailnet') + '.</p>' +
+        button('connect', 'Connect', 'btn-primary', !w)
+      : icon('login', 'big-icon') + '<h2>Log in to Tailscale</h2><p>Log in with your phone to add this TV to your tailnet.</p>' +
+        button('login', 'Log in', 'btn-primary', !w));
+    return true;
+  }
+
   function renderPeers() {
+    if (renderPeersOff()) return;
     var st = state.status;
     var peers = st && !state.statusError ? st.peers : [];
     var online = peers.filter(function (p) { return p.online; }).length;
@@ -518,7 +590,9 @@
     }
     if (state.overlay === 'update') renderJob();
     renderSettings();
+    renderAccounts();
     $('settings-overlay').hidden = state.overlay !== 'settings';
+    $('accounts-overlay').hidden = state.overlay !== 'accounts';
     $('update-overlay').hidden = state.overlay !== 'update';
     $('peer-overlay').hidden = state.overlay !== 'peer';
     $('login-overlay').hidden = state.overlay !== 'login';
@@ -563,21 +637,21 @@
   // --- Overlays ---
 
   function openOverlay(name, extra) {
-    // From the settings (e.g. Log out), going back returns to them.
-    state.backTo = state.overlay === 'settings' && name !== 'settings' ? 'settings' : null;
     var key = document.activeElement && document.activeElement.getAttribute('data-key');
-    if (state.backTo) state.backFocusKey = key;
-    else state.returnFocusKey = key;
+    // Settings and accounts stay underneath what they open.
+    if (state.overlay === 'settings' || state.overlay === 'accounts') state.stack.push({ overlay: state.overlay, focusKey: key });
+    else { state.stack = []; state.returnFocusKey = key; }
     state.overlay = name;
+    if (name === 'login') state.loginSawUrl = false;
     for (var k in extra) state[k] = extra[k];
     render('__none__'); // let restoreFocus pick the overlay's default button
   }
 
   function closeOverlay() {
-    if (state.backTo) {
-      state.overlay = state.backTo;
-      state.backTo = null;
-      render(state.backFocusKey || '__none__');
+    var prev = state.stack.pop();
+    if (prev) {
+      state.overlay = prev.overlay;
+      render(prev.focusKey || '__none__');
       return;
     }
     state.overlay = null;
@@ -601,7 +675,12 @@
     return Luna.service('status').then(function (res) {
       state.status = res;
       state.statusError = null;
-      if (state.overlay === 'login' && res.backendState === 'Running') state.overlay = null;
+      // Done once the login address went away and the TV is connected
+      // (a re-authentication starts while already connected).
+      if (state.overlay === 'login') {
+        if (res.authURL) state.loginSawUrl = true;
+        else if (res.backendState === 'Running' && state.loginSawUrl) { state.overlay = null; state.stack = []; }
+      }
     }).catch(function (err) {
       state.statusError = err.message;
     });
@@ -618,6 +697,11 @@
       });
   }
 
+  function loadProfiles() {
+    return Luna.service('profiles').then(function (res) { state.profiles = res; })
+      .catch(function () { /* tailscaled not running: keep the last list */ });
+  }
+
   function loadAppUpdate(force) {
     return Luna.service('checkAppUpdate', { force: !!force })
       .then(function (res) { state.app = res; })
@@ -630,14 +714,14 @@
 
   function refresh(forceUpdateCheck) {
     clearTimeout(pollTimer);
-    var tasks = [loadInfo(), loadStatus(), loadSettings()];
+    var tasks = [loadInfo(), loadStatus(), loadSettings(), loadProfiles()];
     if (forceUpdateCheck === true || updateDue()) {
       tasks.push(loadUpdate(forceUpdateCheck === true));
       tasks.push(loadAppUpdate(forceUpdateCheck === true));
     }
     return Promise.all(tasks).then(function () {
       render();
-      var fast = state.overlay === 'login' || state.overlay === 'peer';
+      var fast = state.overlay === 'login' || state.overlay === 'peer' || state.overlay === 'accounts';
       if (!document.hidden) pollTimer = setTimeout(refresh, fast ? POLL_FAST_MS : POLL_MS);
     });
   }
@@ -694,8 +778,33 @@
   }
 
   var ACTIONS = {
-    connect: function () { return runAction(function () { return Luna.service('setRunning', { running: true }); }); },
-    disconnect: function () { return runAction(function () { return Luna.service('setRunning', { running: false }); }); },
+    connect: function () {
+      return runAction(function () { return Luna.service('setRunning', { running: true }); })
+        .then(function () { render('conn-toggle'); });
+    },
+    'conn-toggle': function () {
+      var on = backend() === 'Stopped';
+      return runAction(function () { return Luna.service('setRunning', { running: on }); })
+        // Turned off: the big Connect button is the obvious next step.
+        .then(function () { render(on ? 'conn-toggle' : 'connect'); });
+    },
+    accounts: function () { openOverlay('accounts'); },
+    profile: function (el) {
+      var id = el.getAttribute('data-id');
+      if (state.profiles && state.profiles.currentId === id) return;
+      return runAction(function () { return Luna.service('switchProfile', { id: id }); })
+        .then(function () { render('profile-' + id); });
+    },
+    'add-account': function () {
+      return runAction(function () {
+        return Luna.service('addProfile').then(function () { openOverlay('login'); });
+      });
+    },
+    reauth: function () {
+      return runAction(function () {
+        return Luna.service('login').then(function () { openOverlay('login'); });
+      });
+    },
     login: function () {
       return runAction(function () {
         return Luna.service('login').then(function () { openOverlay('login'); });
@@ -751,7 +860,7 @@
     logout: function () { openOverlay('logout'); },
     'logout-confirm': function () {
       state.overlay = null;
-      state.backTo = null;
+      state.stack = [];
       state.returnFocusKey = null;
       return runAction(function () { return Luna.service('logout'); })
         .then(function () { render('login'); });

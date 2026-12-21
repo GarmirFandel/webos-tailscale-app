@@ -1,6 +1,6 @@
 {
   "name": "com.garmirfandel.tailscale.service",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Tailscale control service for webOS",
   "main": "service.js"
 }
