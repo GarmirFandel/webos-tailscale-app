@@ -15,6 +15,7 @@
         <img src="icon.png" alt="" class="brand-icon">
         <h1>Tailscale Manager</h1>
         <span id="app-version" class="app-version"></span>
+        <button id="settings-btn" class="icon-btn focusable" data-key="settings" data-action="settings" aria-label="Settings"></button>
       </header>
       <div class="card" id="self-card">
         <div class="card-head">
@@ -22,9 +23,9 @@
           <div id="state" class="state state-muted"><span class="state-dot"></span><span id="state-label">Loading…</span></div>
         </div>
         <div id="self-body"></div>
+        <div id="self-warn" class="warn" hidden></div>
       </div>
       <div class="actions" id="actions"></div>
-      <div class="card toggles" id="toggles" hidden></div>
       <p id="error" class="error" hidden></p>
     </section>
 
@@ -32,6 +33,7 @@
       <header class="col-head">
         <h2 class="section-title">Devices <span id="peer-count" class="muted"></span></h2>
         <span id="topnote" class="topnote" hidden>Getting root access…</span>
+        <div id="peer-filter" class="chips"></div>
       </header>
       <div id="peer-grid" class="peer-grid"></div>
       <p class="legal">Unofficial app, not affiliated with Tailscale Inc. Tailscale is a registered trademark of Tailscale Inc.</p>
@@ -41,8 +43,24 @@
   <!-- Device detail -->
   <div id="peer-overlay" class="overlay" hidden>
     <div class="overlay-box overlay-wide">
-      <div id="peer-detail"></div>
+      <div class="detail-body">
+        <div id="peer-detail" class="detail-main"></div>
+        <div id="peer-qr-box" class="detail-qr" hidden>
+          <div id="peer-qr" class="qr qr-small"></div>
+          <p id="peer-qr-text" class="mono"></p>
+        </div>
+      </div>
       <div id="peer-buttons" class="overlay-buttons"></div>
+    </div>
+  </div>
+
+  <!-- Settings -->
+  <div id="settings-overlay" class="overlay" hidden>
+    <div class="overlay-box overlay-wide">
+      <h2>Settings</h2>
+      <div id="settings-toggles" class="toggles"></div>
+      <div id="settings-buttons" class="overlay-buttons"></div>
+      <div id="settings-info" class="settings-info"></div>
     </div>
   </div>
 

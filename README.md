@@ -4,8 +4,9 @@ An app for **rooted** LG webOS TVs to see and control
 [Tailscale](https://tailscale.com) from the couch: connection state,
 this TV's addresses, the devices in your tailnet with their details,
 connect/disconnect, log in/out (with a QR code), choosing an **exit node**,
-installing or updating Tailscale itself, and a TV notification when a new
-Tailscale version is out.
+pinging a device, installing or updating Tailscale itself, and a TV
+notification when a new version of Tailscale or of this app is out. Warnings
+from Tailscale and an expiring device key show up on the TV's card.
 
 > Unofficial project, not affiliated with or endorsed by Tailscale Inc. or LG.
 > Tailscale is a registered trademark of Tailscale Inc.
@@ -24,14 +25,25 @@ previous version is restored.
 The service also installs `/var/lib/webosbrew/init.d/tailscale-manager`, a
 small boot script that asks the service every hour to check for updates. The
 service contacts `pkgs.tailscale.com` at most once a day and notifies each
-new version once, with a button that opens the app. Turn it off in the app
-("Update notifications"). After the app is uninstalled the loop stops, and the
+new version once, with a button that opens the app. It also checks this
+app's Homebrew Channel repository and notifies a new Tailscale Manager once,
+with a button that opens Homebrew Channel. Turn both off in the app's
+settings ("Update notifications"). "Start with the TV" in the settings
+switches the executable bit of `init.d/tailscaled` (Homebrew Channel runs
+only executable scripts), so the choice survives app updates. After the app is uninstalled the loop stops, and the
 boot script deletes itself at the next boot. To show the notification now
 (for testing), run this on the TV:
 
 ```sh
 luna-send -n 1 luna://com.garmirfandel.tailscale.service/backgroundCheck '{"test":true}'
 ```
+
+(`'{"test":"app"}'` shows the one for Tailscale Manager.)
+
+Subnet routes and Tailscale DNS are deliberately left out: webOS keeps
+`/etc` read-only, so Tailscale cannot set the TV's DNS, and accepting a
+subnet route that covers the TV's own home network cuts the TV off from it
+until a reboot (the route cannot be removed without policy routing).
 
 Exit nodes work even though the TV kernel (4.4) lacks policy routing:
 `tailscaled` binds its own sockets to the physical interface. LAN access
@@ -91,7 +103,8 @@ index on the `hbchannel-repo` branch (`tools/gen-repo.js`).
 To work on the layout in a desktop browser, serve the `app/` folder (for example
 `python -m http.server` inside `app/`). Without the webOS bridge, `js/mock.js`
 provides fake data (add `?mock=missing` to the URL to simulate a TV without
-Tailscale, or `?mock=noroot` for a service without root access).
+Tailscale, `?mock=noroot` for a service without root access, `?mock=warn`
+for warnings on the TV's card, or `?mock=appupdate` for a newer app).
 
 To test the rollback of a failed Tailscale update on the TV, create
 `/var/lib/tailscale-manager/simulate-start-failure` before starting an install

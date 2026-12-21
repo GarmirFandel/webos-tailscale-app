@@ -16,6 +16,10 @@
   var jobStart = 0;
   var notifyOn = true;
   var bootOn = true;
+  // ?mock=warn: a health warning and a key about to expire.
+  var warn = /mock=warn/.test(location.search);
+  // ?mock=appupdate: a newer Tailscale Manager in the repository.
+  var appLatest = /mock=appupdate/.test(location.search) ? '0.9.0' : '0.6.0';
   // ?mock=noroot simulates the service without root (as after an app update).
   var rooted = !/mock=noroot/.test(location.search);
   var JOB_MS = 6000;
@@ -73,6 +77,15 @@
           if (typeof params.bootStart === 'boolean') bootOn = params.bootStart;
           resolve({ returnValue: true, notify: notifyOn, bootStart: bootOn });
         }
+        else if (method === 'ping') {
+          setTimeout(function () {
+            resolve(params.ip === '100.64.0.8'
+              ? { returnValue: true, latencyMs: 38.4, endpoint: '', derp: 'fra' }
+              : { returnValue: true, latencyMs: 4.2, endpoint: '192.168.1.20:41641', derp: '' });
+          }, 600);
+          return;
+        }
+        else if (method === 'checkAppUpdate') resolve({ returnValue: true, installed: '0.6.0', latest: appLatest, updateAvailable: appLatest !== '0.6.0' });
         else if (method === 'checkUpdate') resolve({
           returnValue: true, root: rooted, installed: rooted ? installed : null, latest: '1.108.0', arch: 'arm64',
           updateAvailable: !!installed && installed !== '1.108.0'
@@ -86,10 +99,13 @@
           authURL: loggedOut && loginStarted ? 'https://login.tailscale.com/a/0123456789abcd' : '',
           version: '1.106.6-mock',
           tailnet: { name: 'example.github', magicDNSSuffix: 'example.ts.net' },
-          self: peer('living-room-tv', 'linux', '100.101.102.103', true),
+          self: peer('living-room-tv', 'linux', '100.101.102.103', true, 0,
+            warn ? { keyExpiry: new Date(Date.now() + 5 * 86400000).toISOString() } : {}),
           peers: peers(),
           exitNodeId: exitNodeId,
-          health: []
+          health: warn ? ['Tailscale could not connect to the Frankfurt relay server. Your connection might be slower.',
+            'writing to "/etc/resolv.pre-tailscale-backup.conf": read-only file system'] : []
+
         });
         else resolve({ returnValue: true });
       }, 150);

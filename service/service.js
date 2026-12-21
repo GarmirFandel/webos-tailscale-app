@@ -25,7 +25,7 @@ var LOCALAPI_TIMEOUT_MS = 10000;
 
 // --- LocalAPI client ---
 
-function localApi(method, path, body) {
+function localApi(method, path, body, timeoutMs, timeoutText) {
   return new Promise(function (resolve, reject) {
     var payload = body === undefined ? null : JSON.stringify(body);
     var headers = {
@@ -55,9 +55,9 @@ function localApi(method, path, body) {
         try { resolve(JSON.parse(text)); } catch (e) { resolve(text); }
       });
     });
-    req.setTimeout(LOCALAPI_TIMEOUT_MS, function () {
+    req.setTimeout(timeoutMs || LOCALAPI_TIMEOUT_MS, function () {
       req.abort();
-      reject(new Error('tailscaled did not answer in time'));
+      reject(new Error(timeoutText || 'tailscaled did not answer in time'));
     });
     req.on('error', function (err) {
       if (err.code === 'ENOENT' || err.code === 'ECONNREFUSED') {
@@ -157,6 +157,21 @@ register('status', function () {
   return localApi('GET', 'status').then(summarizeStatus);
 });
 
+// Disco ping (the path Tailscale itself uses): latency, and whether the
+// connection is direct or relayed.
+register('ping', function (params) {
+  if (typeof params.ip !== 'string' || !/^[0-9a-f.:]+$/i.test(params.ip)) throw new Error('"ip" must be an IP address');
+  return localApi('POST', 'ping?type=disco&ip=' + encodeURIComponent(params.ip), undefined,
+    6000, 'no answer from the device').then(function (r) {
+    if (r.Err) throw new Error(r.Err);
+    return {
+      latencyMs: Math.round((r.LatencySeconds || 0) * 10000) / 10,
+      endpoint: r.Endpoint || '',
+      derp: r.DERPRegionCode || ''
+    };
+  });
+});
+
 register('setRunning', function (params) {
   if (typeof params.running !== 'boolean') {
     throw new Error('"running" must be a boolean');
@@ -224,9 +239,16 @@ register('startDaemon', function () {
 
 // Called hourly by the boot script; checks at most once a day and shows a
 // TV notification once per new version. {force:true} checks and notifies now;
-// {test:true} shows the notification even without an update.
+// {test:true} shows the notification even without an update ({test:"app"}
+// the one for Tailscale Manager).
+// Latest Tailscale Manager in the Homebrew Channel repository ({force:true}
+// skips the 6 h cache).
+register('checkAppUpdate', function (params) {
+  return checker.appUpdate(!!params.force);
+});
+
 register('backgroundCheck', function (params) {
-  return checker.backgroundCheck(updater.checkUpdate, !!params.force, !!params.test);
+  return checker.backgroundCheck(updater.checkUpdate, !!params.force, params.test);
 });
 
 // { notify, lastCheck, scheduled, bootStart (null if Tailscale is missing) }
