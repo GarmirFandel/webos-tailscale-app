@@ -27,7 +27,7 @@
   // ?mock=warn: a health warning and a key about to expire.
   var warn = /mock=warn/.test(location.search);
   // ?mock=appupdate: a newer Tailscale Manager in the repository.
-  var APP_VERSION = '1.1.0';
+  var APP_VERSION = '1.1.1';
   var appLatest = /mock=appupdate/.test(location.search) ? '1.1.0' : APP_VERSION;
   // ?mock=noroot simulates the service without root (as after an app update).
   var rooted = !/mock=noroot/.test(location.search);
