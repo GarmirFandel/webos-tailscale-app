@@ -161,7 +161,7 @@
     'exit-use': 'external', 'exit-stop': 'close', settings: 'settings',
     'check-updates': 'refresh', logout: 'logout', 'logout-confirm': 'logout',
     'open-hbc': 'download', ping: 'pulse', qr: 'qr',
-    'add-account': 'plus', reauth: 'refresh'
+    'add-account': 'plus', reauth: 'refresh', recheck: 'check'
   };
 
   function icon(name, cls) {
@@ -273,9 +273,7 @@
   function versionText() {
     var u = state.update;
     var v = (u && u.installed) || (state.status && (state.status.version || '').split('-')[0]) || '';
-    if (!v) return '—';
-    if (!u || u.error) return v;
-    return u.updateAvailable ? t('{v} · {latest} available', { v: v, latest: u.latest }) : t('{v} · up to date', { v: v });
+    return v || '—';
   }
 
   // --- Rendering ---
@@ -559,8 +557,11 @@
              !(state.job && state.job.state === 'running')) {
       html += button('start-daemon', t('Start Tailscale'), 'btn-primary', !root);
     }
+    // Always there once the check answered: Update, or "up to date" (which checks again).
     if (state.update && state.update.updateAvailable) {
       html += button('update', t('Update to {v}', { v: state.update.latest }), 'btn-primary', !root);
+    } else if (state.update && !state.update.error && state.update.installed && state.update.latest && !notInstalled()) {
+      html += button('recheck', t('Tailscale is up to date'), 'btn-ok', state.busy);
     }
     if (state.status && !state.statusError && state.status.exitNodeId) html += button('exit-stop', t('Stop using exit node'), '', !w);
     if (state.app && state.app.updateAvailable) {
@@ -1150,13 +1151,20 @@
       });
     },
     login: function () { openName('login'); },
-    'check-updates': function () {
+    recheck: function () { return ACTIONS['check-updates']('recheck'); },
+    'check-updates': function (el) {
       if (state.pending) return;
-      state.pending = { key: 'check-updates', label: t('Checking…') };
+      var key = el === 'recheck' ? 'recheck' : 'check-updates';
+      state.pending = { key: key, label: t('Checking…') };
       state.busy = true;
       state.actionError = null;
       render();
-      return refresh(true).then(function () { state.busy = false; state.pending = null; render('check-updates'); });
+      return refresh(true).then(function () {
+        state.busy = false;
+        state.pending = null;
+        // From "up to date": a newer version replaced it with Update.
+        render(key === 'recheck' && state.update && state.update.updateAvailable ? 'update' : key);
+      });
     },
     settings: function () { openOverlay('settings'); },
     'open-hbc': function () {

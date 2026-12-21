@@ -262,6 +262,9 @@ h1, h2 { margin: 0; font-weight: 600; }
 .actions > * + * { margin-top: 12px; }
 /* Every button and both switches must fit under the card. */
 .actions .btn { padding-top: 14px; padding-bottom: 14px; }
+/* Up to date: a quiet button (it checks again), with a green check. */
+.btn-ok .icon { color: var(--good); }
+.btn-ok { color: var(--muted); }
 .actions-row { display: flex; }
 .actions-row .btn { flex: 1; text-align: center; }
 .actions-row .btn + .btn { margin-left: 12px; }
@@ -383,8 +386,19 @@ h1, h2 { margin: 0; font-weight: 600; }
   border-radius: 20px;
   padding: 48px;
   text-align: center;
+  /* Long panels (settings) scroll; the focused row is scrolled into view. */
+  overflow-y: auto;
 }
+.overlay-box::-webkit-scrollbar { width: 10px; }
+.overlay-box::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 5px; }
+.overlay-box::-webkit-scrollbar-track { background: transparent; }
 .overlay-box h2 { font-size: 38px; margin-bottom: 16px; }
+/* The title row with back/close stays on top while the panel scrolls. */
+.overlay-box .overlay-head {
+  position: sticky; top: -48px; z-index: 1;
+  margin: -48px -48px 0; padding: 48px 48px 0; background: var(--surface);
+}
+.overlay-box .overlay-head + * { margin-top: 28px; }
 .overlay-wide { width: 1240px; text-align: left; }
 .overlay-head { display: flex; align-items: center; }
 .text-input {

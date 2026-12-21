@@ -167,5 +167,7 @@ I18N.add('nl', {
   "Tailscale {v} did not start, so the previous version was restored": "Tailscale {v} is niet gestart, dus de vorige versie is hersteld",
   "Tailscale {v} did not start; the previous version was restored but did not start either; see {log}": "Tailscale {v} is niet gestart; de vorige versie is hersteld maar start ook niet; zie {log}",
   "Checking the version…": "Versie controleren…",
+  "Tailscale is up to date": "Tailscale is up-to-date",
+  "The installation was interrupted; try again": "De installatie is onderbroken; probeer het opnieuw",
   "Tailscale {v} is installed": "Tailscale {v} is geïnstalleerd"
 });

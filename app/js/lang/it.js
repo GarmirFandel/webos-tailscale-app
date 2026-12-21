@@ -167,5 +167,7 @@ I18N.add('it', {
   "Tailscale {v} did not start, so the previous version was restored": "Tailscale {v} non si è avviato, quindi è stata ripristinata la versione precedente",
   "Tailscale {v} did not start; the previous version was restored but did not start either; see {log}": "Tailscale {v} non si è avviato; è stata ripristinata la versione precedente, ma non si è avviata nemmeno quella; vedi {log}",
   "Checking the version…": "Controllo della versione…",
+  "Tailscale is up to date": "Tailscale è aggiornato",
+  "The installation was interrupted; try again": "L'installazione si è interrotta; riprova",
   "Tailscale {v} is installed": "Tailscale {v} è installato"
 });

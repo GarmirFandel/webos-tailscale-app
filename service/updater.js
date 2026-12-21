@@ -413,15 +413,37 @@ function startDaemon() {
     return waitFor(function () { return fs.existsSync(SOCKET_PATH); }, 20000);
   }).then(function (socket) {
     if (!socket) return false;
-    return delay(3000).then(daemonPids).then(function (pids) {
-      return pids.length ? localApiAnswers() : false;
-    });
+    return daemonAnswers(30000);
   });
+}
+
+// Started = the LocalAPI answers while tailscaled still runs. Checked for up
+// to `ms` (a busy TV can take a while); a daemon that exits fails at once.
+function daemonAnswers(ms) {
+  var until = Date.now() + ms;
+  function loop() {
+    return delay(1000).then(daemonPids).then(function (pids) {
+      if (!pids.length) return false;
+      return localApiAnswers().then(function (ok) {
+        if (ok) return true;
+        return Date.now() > until ? false : loop();
+      });
+    });
+  }
+  return loop();
 }
 
 // --- Install / update job ---
 
 var job = { state: 'idle' }; // idle | running | done | error
+
+// The job is also kept in this file: the service exits a few seconds after
+// it goes idle, and the app must still read how the job ended.
+var JOB_FILE = '/tmp/tailscale-manager-job.json';
+
+function saveJob() {
+  try { fs.writeFileSync(JOB_FILE, JSON.stringify(job)); } catch (e) { /* best effort */ }
+}
 
 // English text with {name} placeholders, and the key the app translates.
 function fmt(key, vars) {
@@ -438,6 +460,7 @@ function tError(key, vars) {
 
 function setJob(fields) {
   Object.keys(fields).forEach(function (k) { job[k] = fields[k]; });
+  saveJob();
 }
 
 function performUpdate(release) {
@@ -528,6 +551,7 @@ function startUpdate(hold, version, onInstalled) {
   if (job.state === 'running') return Promise.resolve(job);
   if (process.getuid() !== 0) return Promise.reject(new Error('The service needs root access to install Tailscale'));
   job = Object.assign(step('Checking the version…'), { state: 'running', progress: null, startedAt: new Date().toISOString() });
+  saveJob();
   var release = hold ? hold() : function () {};
   var latest = null;
   latestRelease(true).then(function (rel) {
@@ -550,8 +574,22 @@ function startUpdate(hold, version, onInstalled) {
   return Promise.resolve(job);
 }
 
+// A fresh process has an idle job: the last one is in JOB_FILE. A job
+// still "running" there was cut short by the service's own end.
 function getJob() {
-  return job;
+  if (job.state !== 'idle') return job;
+  try {
+    var last = JSON.parse(fs.readFileSync(JOB_FILE, 'utf8'));
+    if (last.state === 'running') {
+      last.state = 'error';
+      var e = tError('The installation was interrupted; try again');
+      last.error = e.message;
+      last.errorT = e.t;
+    }
+    return last;
+  } catch (e) {
+    return job;
+  }
 }
 
 module.exports = {

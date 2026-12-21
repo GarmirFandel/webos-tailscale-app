@@ -24,6 +24,20 @@
     if (!el) return;
     el.focus({ preventScroll: true });
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // A scrolling panel: on its first or last control, show its top or its
+    // end too (text there cannot take the focus).
+    var box = el.closest('.overlay-box');
+    if (box && box.scrollHeight > box.clientHeight) {
+      var list = candidates();
+      if (el === list[list.length - 1]) box.scrollTop = box.scrollHeight;
+      // Not hidden under the title row, which stays on top.
+      var head = box.querySelector('.overlay-head');
+      if (head && head.contains(el)) box.scrollTop = 0;
+      else if (head) {
+        var hidden = head.getBoundingClientRect().bottom + 12 - el.getBoundingClientRect().top;
+        if (hidden > 0) box.scrollTop -= hidden;
+      }
+    }
   }
 
   function move(dir) {
