@@ -55,6 +55,9 @@
 
   document.addEventListener('keydown', function (e) {
     var dir = KEYS[e.keyCode];
+    // In a text field left/right move the cursor.
+    var typing = document.activeElement && document.activeElement.tagName === 'INPUT';
+    if (typing && (dir === 'left' || dir === 'right')) return;
     if (dir) {
       e.preventDefault();
       move(dir);

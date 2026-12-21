@@ -204,8 +204,71 @@ register('setExitNode', function (params) {
 });
 
 // Starts an interactive login; the URL then appears in status().authURL.
-register('login', function () {
-  return localApi('POST', 'login-interactive').then(function () { return {}; });
+// {name} first sets the name this TV gets in the tailnet.
+register('login', function (params) {
+  return applyName(params.name)
+    .then(function () { return localApi('POST', 'login-interactive'); })
+    .then(function () { return {}; });
+});
+
+// --- Device name (Tailscale's "Hostname" preference) ---
+
+var NAME_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i;
+
+function applyName(name) {
+  if (name === undefined || name === null || name === '') return Promise.resolve();
+  if (typeof name !== 'string' || !NAME_RE.test(name)) {
+    return Promise.reject(new Error('Use letters, digits and hyphens (up to 63), not starting or ending with a hyphen'));
+  }
+  return localApi('PATCH', 'prefs', { Hostname: name, HostnameSet: true });
+}
+
+function toName(text) {
+  return String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63).replace(/-+$/, '');
+}
+
+function webosSetting(uri, params) {
+  return new Promise(function (resolve) {
+    try {
+      service.call(uri, params, function (m) { resolve(m && m.payload ? m.payload : {}); });
+    } catch (e) { resolve({}); }
+    setTimeout(function () { resolve({}); }, 5000);
+  });
+}
+
+// A name for the TV: the one given in the TV's settings if renamed there,
+// otherwise "lg-" + the model ("[LG] webOS TV OLED55C15LA" -> lg-oled55c15la).
+function suggestName() {
+  return Promise.all([
+    webosSetting('luna://com.webos.service.settings/getSystemSettings', { category: 'network', keys: ['deviceName'] }),
+    webosSetting('luna://com.webos.service.tv.systemproperty/getSystemInfo', { keys: ['modelName'] })
+  ]).then(function (r) {
+    var deviceName = (r[0].settings && r[0].settings.deviceName) || '';
+    var model = r[1].modelName || '';
+    if (deviceName && !/^\[LG\]\s*webOS TV/i.test(deviceName)) return toName(deviceName) || 'lg-tv';
+    return model ? 'lg-' + toName(model) : 'lg-tv';
+  });
+}
+
+// { name (set in Tailscale, or "" when it uses the system's), current (the
+// name the tailnet shows), suggested }
+register('getName', function () {
+  return Promise.all([
+    localApi('GET', 'prefs').catch(function () { return {}; }),
+    localApi('GET', 'status').catch(function () { return {}; }),
+    suggestName()
+  ]).then(function (r) {
+    return {
+      name: r[0].Hostname || '',
+      current: (r[1].Self && r[1].Self.HostName) || '',
+      suggested: r[2]
+    };
+  });
+});
+
+register('setName', function (params) {
+  if (!params.name) throw new Error('Enter a name');
+  return applyName(params.name).then(function () { return { name: params.name }; });
 });
 
 // --- Accounts (Tailscale "profiles", one per login) ---
@@ -241,8 +304,10 @@ register('switchProfile', function (params) {
 
 // Starts an empty account and its login; the URL then appears in
 // status().authURL. The other accounts stay on the TV.
-register('addProfile', function () {
+register('addProfile', function (params) {
   return localApi('PUT', 'profiles/')
+    // Settings belong to each account: name the TV in the new one.
+    .then(function () { return applyName(params.name); })
     .then(function () { return localApi('POST', 'login-interactive'); })
     .then(function () { return {}; });
 });

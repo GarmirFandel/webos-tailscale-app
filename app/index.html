@@ -108,6 +108,22 @@
     </div>
   </div>
 
+  <!-- Name of the TV in the tailnet -->
+  <div id="name-overlay" class="overlay" hidden>
+    <div class="overlay-box">
+      <h2 id="name-title"></h2>
+      <p id="name-text" class="muted"></p>
+      <input id="name-input" class="text-input focusable" data-key="name-input" type="text" maxlength="63"
+             autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p id="name-hint" class="muted small">Letters, digits and hyphens.</p>
+      <p id="name-error" class="error" hidden></p>
+      <div class="overlay-buttons">
+        <button class="btn focusable" data-key="name-cancel" data-action="close-overlay">Cancel</button>
+        <button id="name-save" class="btn btn-primary focusable" data-key="name-save" data-action="name-save" data-default></button>
+      </div>
+    </div>
+  </div>
+
   <!-- Settings -->
   <div id="settings-overlay" class="overlay" hidden>
     <div class="overlay-box overlay-wide">

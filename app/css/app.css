@@ -362,6 +362,23 @@ h1, h2 { margin: 0; font-weight: 600; }
 .overlay-box h2 { font-size: 38px; margin-bottom: 16px; }
 .overlay-wide { width: 1240px; text-align: left; }
 .overlay-head { display: flex; align-items: center; }
+.text-input {
+  display: block;
+  width: 760px;
+  margin: 32px auto 0;
+  font: inherit;
+  font-family: var(--mono);
+  font-size: 34px;
+  color: var(--text);
+  background: var(--bg);
+  border: 2px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 18px 24px;
+  text-align: center;
+  outline: none;
+}
+#name-hint { margin: 14px 0 0; }
+#name-error { margin: 14px 0 0; }
 .danger-box { margin-top: 28px; padding: 18px 22px; border-radius: 12px; font-size: 22px; line-height: 1.45;
   color: #ff9a9a; background: rgba(240, 82, 82, 0.1); border: 1px solid rgba(240, 82, 82, 0.5); }
 .danger-box b { color: #ffb4b4; }

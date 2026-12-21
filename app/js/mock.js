@@ -90,6 +90,8 @@
           if (typeof params.bootStart === 'boolean') bootOn = params.bootStart;
           resolve({ returnValue: true, notify: notifyOn, bootStart: bootOn });
         }
+        else if (method === 'getName') resolve({ returnValue: true, name: '', current: 'living-room-tv', suggested: 'lg-oled55c15la' });
+        else if (method === 'setName') resolve({ returnValue: true, name: params.name });
         else if (method === 'profiles') resolve({
           returnValue: true, currentId: loggedOut ? '' : currentProfile,
           profiles: profiles.map(function (p) { return Object.assign({ current: !loggedOut && p.id === currentProfile }, p); })

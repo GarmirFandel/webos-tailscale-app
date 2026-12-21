@@ -44,6 +44,8 @@
     versions: null,
     // Version waiting for confirmation
     pickVersion: null,
+    // Name dialog: 'login' | 'add' | 'rename'
+    nameMode: null,
     detailId: null,
     // Element to focus again when the overlay closes.
     returnFocusKey: null,
@@ -437,6 +439,11 @@
         esc(cur ? cur.name + (accountCount() > 1 ? ' · ' + accountCount() + ' accounts on this TV' : '') : 'Not logged in') +
         '</span></span>' + icon('chevron', 'chevron') + '</button>';
     }
+    if (state.status && state.status.self && !state.statusError && loggedIn()) {
+      html += '<button class="toggle focusable" data-key="device-name" data-action="rename"><span class="toggle-text">' +
+        '<span class="toggle-label">Device name</span><span class="toggle-desc">' + esc(state.status.self.hostName) +
+        ' · the name of this TV in the tailnet</span></span>' + icon('chevron', 'chevron') + '</button>';
+    }
     if (s.bootStart !== null && s.bootStart !== undefined) {
       html += toggle('toggle-boot', 'Start with the TV', 'Tailscale starts by itself when the TV turns on.', s.bootStart, !root);
     }
@@ -662,6 +669,7 @@
     renderAccounts();
     renderSwitch();
     renderVersions();
+    $('name-overlay').hidden = state.overlay !== 'name';
     renderVersionConfirm();
     $('versions-overlay').hidden = state.overlay !== 'versions';
     $('version-confirm-overlay').hidden = state.overlay !== 'version-confirm';
@@ -823,6 +831,37 @@
     });
   }
 
+  // --- Name of the TV in the tailnet: asked before a login, changeable later ---
+
+  var NAME_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i;
+
+  function showNameError() {
+    $('name-error').hidden = false;
+    $('name-error').textContent = state.actionError;
+    state.actionError = null;
+    render('name-input');
+  }
+
+  function openName(mode) {
+    state.nameMode = mode;
+    var rename = mode === 'rename';
+    $('name-title').textContent = rename ? 'Device name' : 'Name this TV';
+    $('name-text').textContent = rename
+      ? 'The name of this TV in your tailnet. The address (MagicDNS name) follows it, unless you renamed the TV in the Tailscale admin console.'
+      : 'This is how the TV shows up in your tailnet. You can change it later in the settings.';
+    $('name-save').textContent = rename ? 'Save' : 'Continue';
+    $('name-error').hidden = true;
+    var input = $('name-input');
+    input.value = '';
+    input.placeholder = 'Loading…';
+    openOverlay('name');
+    return Luna.service('getName').then(function (res) {
+      if (state.overlay !== 'name' || input.value) return;
+      input.value = rename ? (res.name || res.current || res.suggested) : res.suggested;
+    }).catch(function () { /* the field stays empty: the user types a name */ })
+      .then(function () { input.placeholder = 'living-room-tv'; });
+  }
+
   function startJob(installing, version) {
     state.job = { state: 'running', step: 'Starting…', installing: installing, version: version };
     // The progress screen replaces whatever panel led here.
@@ -895,21 +934,31 @@
           else render('profile-' + id);
         });
     },
-    'add-account': function () {
+    'add-account': function () { openName('add'); },
+    rename: function () { openName('rename'); },
+    'name-save': function () {
+      var name = $('name-input').value.trim();
+      var err = !name ? 'Enter a name.' : !NAME_RE.test(name)
+        ? 'Use letters, digits and hyphens (up to 63), not starting or ending with a hyphen.' : '';
+      $('name-error').hidden = !err;
+      $('name-error').textContent = err;
+      if (err) { render('name-input'); return; }
+      var mode = state.nameMode;
+      if (mode === 'rename') {
+        return runAction(function () { return Luna.service('setName', { name: name }); })
+          .then(function () { if (!state.actionError) closeOverlay(); else showNameError(); });
+      }
       return runAction(function () {
-        return Luna.service('addProfile').then(function () { openOverlay('login'); });
-      });
+        return Luna.service(mode === 'add' ? 'addProfile' : 'login', { name: name })
+          .then(function () { openOverlay('login'); });
+      }).then(function () { if (state.overlay === 'name' && state.actionError) showNameError(); });
     },
     reauth: function () {
       return runAction(function () {
         return Luna.service('login').then(function () { openOverlay('login'); });
       });
     },
-    login: function () {
-      return runAction(function () {
-        return Luna.service('login').then(function () { openOverlay('login'); });
-      });
-    },
+    login: function () { openName('login'); },
     'check-updates': function () {
       state.busy = true;
       state.actionError = null;
