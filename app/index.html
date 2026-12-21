@@ -58,17 +58,36 @@
   <!-- Accounts -->
   <div id="accounts-overlay" class="overlay" hidden>
     <div class="overlay-box overlay-wide">
-      <h2>Accounts</h2>
+      <div class="overlay-head">
+        <button class="head-btn focusable" data-key="accounts-back" data-action="close-overlay" data-icon="back" aria-label="Back"></button>
+        <h2>Accounts</h2>
+        <button class="head-btn head-close focusable" data-key="accounts-close" data-action="close-all" data-icon="close" aria-label="Close"></button>
+      </div>
       <div id="accounts-list" class="toggles"></div>
       <div id="accounts-buttons" class="overlay-buttons"></div>
       <p id="accounts-note" class="note"></p>
     </div>
   </div>
 
+  <!-- After logging out, with other accounts on the TV -->
+  <div id="switch-overlay" class="overlay" hidden>
+    <div class="overlay-box overlay-wide">
+      <h2>Switch to another account?</h2>
+      <p id="switch-text" class="muted"></p>
+      <div id="switch-list" class="toggles"></div>
+      <div class="overlay-buttons">
+        <button class="btn focusable" data-key="switch-none" data-action="close-all">Not now</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Settings -->
   <div id="settings-overlay" class="overlay" hidden>
     <div class="overlay-box overlay-wide">
-      <h2>Settings</h2>
+      <div class="overlay-head">
+        <h2>Settings</h2>
+        <button class="head-btn head-close focusable" data-key="settings-close" data-action="close-all" data-icon="close" aria-label="Close"></button>
+      </div>
       <div id="settings-toggles" class="toggles"></div>
       <div id="settings-buttons" class="overlay-buttons"></div>
       <div id="settings-info" class="settings-info"></div>

@@ -71,7 +71,13 @@
     return new Promise(function (resolve) {
       setTimeout(function () {
         if (method === 'getInfo') resolve({ returnValue: true, serviceVersion: 'mock', uid: rooted ? 0 : 1000, elevated: rooted, daemonSocket: true });
-        else if (method === 'logout') { running = false; loggedOut = true; exitNodeId = ''; resolve({ returnValue: true }); }
+        else if (method === 'logout') {
+          running = false; loggedOut = true; exitNodeId = ''; loginStarted = false;
+          // Like tailscaled: logging out removes that account from the TV.
+          profiles = profiles.filter(function (p) { return p.id !== currentProfile; });
+          currentProfile = '';
+          resolve({ returnValue: true });
+        }
         else if (method === 'setRunning') { running = params.running; resolve({ returnValue: true }); }
         else if (method === 'login') { loginStarted = true; resolve({ returnValue: true }); }
         else if (method === 'setExitNode') { exitNodeId = params.id; resolve({ returnValue: true }); }

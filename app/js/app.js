@@ -99,6 +99,7 @@
     plus: 'M12 5 V19 M5 12 H19',
     check: 'M5 12 L10 17 L19 7',
     chevron: 'M9 5 L16 12 L9 19',
+    back: 'M19 12 H5 M11 6 L5 12 L11 18',
     qr: 'M4 4 H10 V10 H4 Z M14 4 H20 V10 H14 Z M4 14 H10 V20 H4 Z M14 14 H16 V16 H14 Z M18 18 H20 V20 H18 Z'
   };
 
@@ -338,22 +339,38 @@
 
   function accountCount() { return state.profiles ? state.profiles.profiles.length : 0; }
 
+  function accountRow(p, w, isDefault) {
+    var letter = (p.displayName || p.name || '?').charAt(0).toUpperCase();
+    return '<button class="toggle account focusable" data-key="profile-' + esc(p.id) + '" data-action="profile" data-id="' +
+      esc(p.id) + '"' + (w || p.current ? '' : ' disabled') + (isDefault ? ' data-default' : '') + '><span class="avatar' +
+      (p.current ? ' current' : '') + '">' + esc(letter) +
+      '</span><span class="toggle-text"><span class="toggle-label">' + esc(p.name) + '</span>' +
+      (p.tailnet && p.tailnet !== p.name ? '<span class="toggle-desc">' + esc(p.tailnet) + '</span>' : '') +
+      '</span>' + (p.current ? icon('check', 'check') : '') + '</button>';
+  }
+
+  // After a logout, when other accounts are on the TV.
+  function renderSwitch() {
+    if (state.overlay !== 'switch-account') return;
+    var w = canWrite() || backend() === 'NeedsLogin';
+    var others = state.profiles ? state.profiles.profiles.filter(function (p) {
+      return !p.current && p.id !== state.loggedOutId;
+    }) : [];
+    $('switch-text').textContent = 'You logged out of ' + (state.loggedOutName || 'your account') +
+      '. Use another account on this TV, or log in later.';
+    setHtml($('switch-list'), others.map(function (p, i) { return accountRow(p, w, i === 0); }).join(''));
+  }
+
   function renderAccounts() {
     if (state.overlay !== 'accounts') return;
     var w = canWrite();
     var list = state.profiles ? state.profiles.profiles : [];
-    setHtml($('accounts-list'), list.length ? list.map(function (p) {
-      var letter = (p.displayName || p.name || '?').charAt(0).toUpperCase();
-      return '<button class="toggle account focusable" data-key="profile-' + esc(p.id) + '" data-action="profile" data-id="' +
-        esc(p.id) + '"' + (w || p.current ? '' : ' disabled') + '><span class="avatar' + (p.current ? ' current' : '') + '">' + esc(letter) +
-        '</span><span class="toggle-text"><span class="toggle-label">' + esc(p.name) + '</span>' +
-        (p.tailnet && p.tailnet !== p.name ? '<span class="toggle-desc">' + esc(p.tailnet) + '</span>' : '') +
-        '</span>' + (p.current ? icon('check', 'check') : '') + '</button>';
+    setHtml($('accounts-list'), list.length ? list.map(function (p, i) {
+      return accountRow(p, w, p.current || (!currentProfile() && i === 0));
     }).join('') : '<p class="note">No account on this TV yet.</p>');
 
     var buttons = button('add-account', 'Add another account', '', !w);
     if (loggedIn()) buttons += button('reauth', 'Reauthenticate', '', !w) + button('logout', 'Log out', 'btn-danger', !w);
-    buttons += button('close-overlay', 'Close');
     setHtml($('accounts-buttons'), buttons);
     $('accounts-note').textContent = state.actionError ||
       (list.length > 1 ? 'Switching takes a few seconds; each account keeps its own settings, exit node included.' : '');
@@ -365,23 +382,22 @@
     var w = canWrite();
     var s = state.settings || {};
     var html = '';
+    if (!notInstalled() && !state.statusError) {
+      var cur = currentProfile();
+      html += '<button class="toggle focusable" data-key="accounts" data-action="accounts" data-default><span class="toggle-text">' +
+        '<span class="toggle-label">Accounts</span><span class="toggle-desc">' +
+        esc(cur ? cur.name + (accountCount() > 1 ? ' · ' + accountCount() + ' accounts on this TV' : '') : 'Not logged in') +
+        '</span></span>' + icon('chevron', 'chevron') + '</button>';
+    }
     if (s.bootStart !== null && s.bootStart !== undefined) {
       html += toggle('toggle-boot', 'Start with the TV', 'Tailscale starts by itself when the TV turns on.', s.bootStart, !root);
     }
     html += toggle('toggle-notify', 'Update notifications',
       'A TV notification when Tailscale or this app has a new version.', s.notify, !root);
-    if (!notInstalled() && !state.statusError) {
-      var cur = currentProfile();
-      html += '<button class="toggle focusable" data-key="accounts" data-action="accounts"><span class="toggle-text">' +
-        '<span class="toggle-label">Accounts</span><span class="toggle-desc">' +
-        esc(cur ? cur.name + (accountCount() > 1 ? ' · ' + accountCount() + ' accounts on this TV' : '') : 'Not logged in') +
-        '</span></span>' + icon('chevron', 'chevron') + '</button>';
-    }
     setHtml($('settings-toggles'), html);
 
     var buttons = button('check-updates', 'Check for updates', '', state.busy);
     if (state.app && state.app.updateAvailable) buttons += button('open-hbc', 'Homebrew Channel');
-    buttons += button('close-overlay', 'Close');
     setHtml($('settings-buttons'), buttons);
 
     var installed = state.update && state.update.installed;
@@ -591,6 +607,8 @@
     if (state.overlay === 'update') renderJob();
     renderSettings();
     renderAccounts();
+    renderSwitch();
+    $('switch-overlay').hidden = state.overlay !== 'switch-account';
     $('settings-overlay').hidden = state.overlay !== 'settings';
     $('accounts-overlay').hidden = state.overlay !== 'accounts';
     $('update-overlay').hidden = state.overlay !== 'update';
@@ -792,8 +810,12 @@
     profile: function (el) {
       var id = el.getAttribute('data-id');
       if (state.profiles && state.profiles.currentId === id) return;
+      var fromSwitch = state.overlay === 'switch-account';
       return runAction(function () { return Luna.service('switchProfile', { id: id }); })
-        .then(function () { render('profile-' + id); });
+        .then(function () {
+          if (fromSwitch) { state.overlay = null; state.stack = []; render('conn-toggle'); }
+          else render('profile-' + id);
+        });
     },
     'add-account': function () {
       return runAction(function () {
@@ -859,13 +881,33 @@
     'exit-stop': function () { return setExitNode(''); },
     logout: function () { openOverlay('logout'); },
     'logout-confirm': function () {
+      var cur = currentProfile();
+      state.loggedOutId = cur ? cur.id : null;
+      state.loggedOutName = cur ? cur.name : '';
       state.overlay = null;
       state.stack = [];
-      state.returnFocusKey = null;
+      state.returnFocusKey = 'login';
       return runAction(function () { return Luna.service('logout'); })
-        .then(function () { render('login'); });
+        .then(function () {
+          var others = state.profiles ? state.profiles.profiles.filter(function (p) {
+            return !p.current && p.id !== state.loggedOutId;
+          }) : [];
+          if (others.length) {
+            state.overlay = 'switch-account';
+            render('__none__');
+          } else {
+            render('login');
+          }
+        });
     },
     'close-overlay': closeOverlay,
+    // Straight back to the main screen, whatever opened this overlay.
+    'close-all': function () {
+      state.stack = [];
+      state.overlay = null;
+      state.detailId = null;
+      render(state.returnFocusKey);
+    },
     elevate: function () { return elevate(); }
   };
 
@@ -958,6 +1000,9 @@
 
   // A job may still be running if the app was closed and reopened.
   $('settings-btn').innerHTML = icon('settings');
+  Array.prototype.forEach.call(document.querySelectorAll('[data-icon]'), function (el) {
+    el.innerHTML = icon(el.getAttribute('data-icon'));
+  });
   showAppVersion();
   refresh().then(autoElevate).then(function () {
     handleLaunch(parseLaunchParams());

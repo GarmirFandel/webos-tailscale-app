@@ -360,6 +360,24 @@ h1, h2 { margin: 0; font-weight: 600; }
 }
 .overlay-box h2 { font-size: 38px; margin-bottom: 16px; }
 .overlay-wide { width: 1240px; text-align: left; }
+.overlay-head { display: flex; align-items: center; }
+.overlay-head h2 { margin: 0; flex: 1; }
+.head-btn {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  margin-right: 20px;
+  font-size: 30px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 2px solid var(--border-strong);
+  border-radius: 12px;
+  cursor: pointer;
+  outline: none;
+}
+.head-btn.head-close { margin: 0 0 0 20px; }
+.head-btn .icon { margin: 0; vertical-align: middle; }
 .overlay-wide .kv { grid-template-columns: 260px 1fr; row-gap: 16px; }
 .overlay-buttons { display: flex; justify-content: center; margin-top: 36px; }
 .overlay-wide .overlay-buttons { justify-content: flex-start; }
