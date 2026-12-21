@@ -13,7 +13,8 @@ from Tailscale and an expiring device key show up on the TV's card.
 > Unofficial project, not affiliated with or endorsed by Tailscale Inc. or LG.
 > Tailscale is a registered trademark of Tailscale Inc.
 
-**Status: early prototype.**
+**Status: working, tested on webOS 6 (LG, arm64).** Feedback from other
+models and webOS versions is welcome.
 
 Tailscale is installed in `/media/developer/bin`, and `tailscaled` starts at
 boot from `/var/lib/webosbrew/init.d/tailscaled`: the same layout as the
