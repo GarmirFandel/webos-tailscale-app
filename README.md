@@ -1,4 +1,4 @@
-# Tailscale Manager for webOS
+# Tailscale Manager for WebOS
 
 An app for **rooted** LG webOS TVs to install and control
 [Tailscale](https://tailscale.com) from the couch.
