@@ -33,7 +33,7 @@ var ALERT_CALLER = 'com.webos.service.secondscreen.gateway';
 // Our Homebrew Channel repository, and Homebrew Channel's official one.
 // When the app is in the official repository its version there counts, so
 // the notice does not come before Homebrew Channel can install the update.
-var REPO_URL = 'https://raw.githubusercontent.com/GarmirFandel/webos-tailscale-app/hbchannel-repo/apps.json';
+var REPO_URL = 'https://raw.githubusercontent.com/GarmirFandel/webos-tailscale-manager/hbchannel-repo/apps.json';
 var OFFICIAL_REPO_URL = 'https://repo.webosbrew.org/api/apps.json';
 var HBCHANNEL_ID = 'org.webosbrew.hbchannel';
 var APP_CACHE_MS = 6 * 60 * 60 * 1000;

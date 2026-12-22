@@ -1,28 +1,87 @@
 # Tailscale Manager for webOS
 
-An app for **rooted** LG webOS TVs to see and control
-[Tailscale](https://tailscale.com) from the couch: connection state,
-this TV's addresses, the devices in your tailnet with their details,
-connect/disconnect, log in/out (with a QR code), the TV's name in the
-tailnet (asked at login, with a suggestion from the TV's model), several accounts with
-switching between them, choosing an **exit node**,
-pinging a device, installing or updating Tailscale itself (or, for
-troubleshooting, going back to one of the last stable versions), and a TV
-notification when a new version of Tailscale or of this app is out. Warnings
-from Tailscale and an expiring device key show up on the TV's card.
+An app for **rooted** LG webOS TVs to install and control
+[Tailscale](https://tailscale.com) from the couch.
 
-**Languages:** English, Italian, Spanish, French, German, Portuguese, Dutch
-and Polish. The app follows the TV's menu language; Settings > Language
-picks another one, and the TV notifications use it too. The translations
-have not been reviewed by native speakers yet: corrections are welcome (`app/js/lang/<code>.js`, and `service/i18n.js` for the
-notifications). Error messages that come from Tailscale itself stay in
-English.
+![Tailscale Manager: connection, this TV's addresses and the devices in the tailnet](screenshots/main.png)
+
+## Features
+
+- 📺 **All on TV:** install and control Tailscale from the couch, no terminal needed.
+- 📱 **QR code login:** scan it with your phone to add the TV to your tailnet.
+- 👥 **Multiple accounts:** manage all your accounts and switch between them as you wish.
+- 🔄 **Easy updates:** update Tailscale with one button, straight from the official Tailscale site. Downloads are verified, and the previous version is restored if the new one does not start.
+- 🔔 **TV notifications:** know when a new version of Tailscale is out.
+- ⏪ **Version rollback:** go back to an older Tailscale version if necessary.
+- 🌍 **Exit nodes:** route the TV's internet traffic through another device, or through Mullvad with Tailscale's add-on.
+- 🖥️ **Your devices at a glance:** see who is online, their addresses (also as a QR code), and whether the connection is direct or relayed. You can ping them too.
+- 🏷️ **Device name:** choose how the TV appears in your tailnet.
+- ⚡ **Start on boot:** Tailscale starts by itself when you turn on the TV.
+- ⚠️ **Warnings on screen:** Tailscale problems and an expiring device key show up on the main screen.
+- 🗣️ **8 languages:** system default, or pick your own.
 
 > Unofficial project, not affiliated with or endorsed by Tailscale Inc. or LG.
 > Tailscale is a registered trademark of Tailscale Inc.
 
 **Status: working, tested on webOS 6 (LG, arm64).** Feedback from other
 models and webOS versions is welcome.
+
+## Screenshots
+
+Taken on a real TV, with example data.
+
+| | |
+|---|---|
+| ![Login with a QR code](screenshots/login.png) Login with a QR code | ![Device details](screenshots/peer.png) Device details, exit node, ping |
+| ![Accounts](screenshots/accounts.png) Accounts | ![Settings](screenshots/settings.png) Settings |
+| ![Tailscale version](screenshots/versions.png) Choosing a Tailscale version | |
+
+## Requirements
+
+- Rooted LG TV with [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel), webOS 5 or later (tested on webOS 6)
+- webOS 3.x and 4.x are not supported: their Node.js (0.12) and web engine
+  (Chromium 38/53) are too old for this app. The
+  [install script](https://github.com/GarmirFandel/webos-tailscale) works there.
+- A TV without `/dev/net/tun` runs Tailscale in userspace networking mode: the
+  TV joins the tailnet and can be reached from it, but its own apps do not
+  reach other devices, and an exit node does not carry its traffic.
+- With Tailscale's Mullvad add-on, its exit nodes are listed under their own
+  "Mullvad" filter, by location.
+
+## Install
+
+The app is published as a Homebrew Channel repository, so Homebrew Channel
+installs it and offers its updates:
+
+1. In Homebrew Channel open **Settings → Add repository** and enter
+   `https://raw.githubusercontent.com/GarmirFandel/webos-tailscale-manager/hbchannel-repo/apps.json`.
+   Over SSH you can open that dialog with the address already filled in:
+
+   ```sh
+   luna-send -n 1 luna://com.webos.applicationManager/launch '{"id":"org.webosbrew.hbchannel","params":{"launchMode":"addRepository","url":"https://raw.githubusercontent.com/GarmirFandel/webos-tailscale-manager/hbchannel-repo/apps.json"}}'
+   ```
+
+2. Install **Tailscale Manager** from the list and open it.
+3. The app asks Homebrew Channel for root access by itself (again after each
+   update of the app). If that fails, choose **Grant root access**.
+4. If Tailscale is not on the TV yet, choose **Install Tailscale**.
+
+Versions before 1.0.0 had the id `com.garmirfandel.tailscale`: Homebrew
+Channel sees 1.0.0 as a new app, so uninstall the old one. Tailscale, its
+login and the app's settings are kept.
+
+Each release is also on the [releases page](https://github.com/GarmirFandel/webos-tailscale-manager/releases)
+as an `.ipk` file.
+
+## How it works
+
+- `app/`: web UI (HTML/CSS/JS), navigable with the remote's arrow keys; texts in
+  `app/js/lang/`, one file per language, keyed by the English text
+- `service/`: Node.js Luna service `com.github.garmirfandel.tailscale.service`. It
+  talks to `tailscaled` through its LocalAPI (unix socket
+  `/var/run/tailscale/tailscaled.sock`). Homebrew Channel's `elevate-service`
+  runs it as root, which is needed to change settings and to install
+  Tailscale. Reading works without root.
 
 Tailscale is installed in `/media/developer/bin`, and `tailscaled` starts at
 boot from `/var/lib/webosbrew/init.d/tailscaled`: the same layout as the
@@ -67,52 +126,14 @@ Exit nodes work even though the TV kernel (4.4) lacks policy routing:
 is always kept on while an exit node is in use, so the TV stays reachable
 from your home network.
 
-## Requirements
+## Languages
 
-- Rooted LG TV with [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel), webOS 5 or later (tested on webOS 6)
-- webOS 3.x and 4.x are not supported: their Node.js (0.12) and web engine
-  (Chromium 38/53) are too old for this app. The
-  [install script](https://github.com/GarmirFandel/webos-tailscale) works there.
-- A TV without `/dev/net/tun` runs Tailscale in userspace networking mode: the
-  TV joins the tailnet and can be reached from it, but its own apps do not
-  reach other devices, and an exit node does not carry its traffic.
-- With Tailscale's Mullvad add-on, its exit nodes are listed under their own
-  "Mullvad" filter, by location.
-
-## Install
-
-The app is published as a Homebrew Channel repository, so Homebrew Channel
-installs it and offers its updates:
-
-1. In Homebrew Channel open **Settings → Add repository** and enter
-   `https://raw.githubusercontent.com/GarmirFandel/webos-tailscale-app/hbchannel-repo/apps.json`.
-   Over SSH you can open that dialog with the address already filled in:
-
-   ```sh
-   luna-send -n 1 luna://com.webos.applicationManager/launch '{"id":"org.webosbrew.hbchannel","params":{"launchMode":"addRepository","url":"https://raw.githubusercontent.com/GarmirFandel/webos-tailscale-app/hbchannel-repo/apps.json"}}'
-   ```
-
-2. Install **Tailscale Manager** from the list and open it.
-3. The app asks Homebrew Channel for root access by itself (again after each
-   update of the app). If that fails, choose **Grant root access**.
-4. If Tailscale is not on the TV yet, choose **Install Tailscale**.
-
-Versions before 1.0.0 had the id `com.garmirfandel.tailscale`: Homebrew
-Channel sees 1.0.0 as a new app, so uninstall the old one. Tailscale, its
-login and the app's settings are kept.
-
-Each release is also on the [releases page](https://github.com/GarmirFandel/webos-tailscale-app/releases)
-as an `.ipk` file.
-
-## How it works
-
-- `app/`: web UI (HTML/CSS/JS), navigable with the remote's arrow keys; texts in
-  `app/js/lang/`, one file per language, keyed by the English text
-- `service/`: Node.js Luna service `com.github.garmirfandel.tailscale.service`. It
-  talks to `tailscaled` through its LocalAPI (unix socket
-  `/var/run/tailscale/tailscaled.sock`). Homebrew Channel's `elevate-service`
-  runs it as root, which is needed to change settings and to install
-  Tailscale. Reading works without root.
+English, Italian, Spanish, French, German, Portuguese, Dutch
+and Polish. The app follows the TV's menu language; Settings > Language
+picks another one, and the TV notifications use it too. The translations
+have not been reviewed by native speakers yet: corrections are welcome (`app/js/lang/<code>.js`, and `service/i18n.js` for the
+notifications). Error messages that come from Tailscale itself stay in
+English.
 
 ## Development
 

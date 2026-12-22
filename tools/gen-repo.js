@@ -10,7 +10,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const REPO = process.env.GITHUB_REPOSITORY || 'GarmirFandel/webos-tailscale-app';
+const REPO = process.env.GITHUB_REPOSITORY || 'GarmirFandel/webos-tailscale-manager';
 const root = path.join(__dirname, '..');
 const appinfo = JSON.parse(fs.readFileSync(path.join(root, 'app', 'appinfo.json'), 'utf8'));
 const tag = 'v' + appinfo.version;
